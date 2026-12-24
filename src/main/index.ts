@@ -10,6 +10,7 @@ import { clearCoverMisses, mediaHandler } from './media'
 import { flushCache, getMeta, initCache } from './metadata'
 import * as playlists from './playlists'
 import { clean, readSettings, type Stored } from './settings'
+import { showSplash } from './splash'
 import { pruneCache } from './transcode'
 import * as wiim from './wiim'
 import icon from '../../build/icon.png?asset'
@@ -153,7 +154,7 @@ function registerIpc(): void {
   ipcMain.on('app:close', () => win?.destroy())
 }
 
-function createWindow(): void {
+function createWindow(reveal: (w: BrowserWindow) => void): void {
   win = new BrowserWindow({
     width: 1320,
     height: 860,
@@ -167,7 +168,7 @@ function createWindow(): void {
     webPreferences: { preload: path.join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true }
   })
   win.removeMenu()
-  win.once('ready-to-show', () => win?.show())
+  reveal(win)
   win.on('close', (e) => {
     if (!dirty) return
     e.preventDefault()
@@ -184,12 +185,14 @@ function createWindow(): void {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => {
-    if (win?.isMinimized()) win.restore()
-    win?.focus()
+    if (!win?.isVisible()) return // démarrage en cours
+    if (win.isMinimized()) win.restore()
+    win.focus()
   })
   void app.whenReady().then(async () => {
     settings = await readSettings(data('settings.json'), app.getLocale())
     setLanguage(settings.language)
+    const reveal = showSplash()
     await initCache(data('metadata.json'))
     void pruneCache(data('audio-cache')).catch(() => {})
     protocol.handle(
@@ -197,7 +200,7 @@ else {
       mediaHandler({ musicDir: () => settings.musicDir, thumbDir: data('thumbs'), audioDir: data('audio-cache') })
     )
     registerIpc()
-    createWindow()
+    createWindow(reveal)
   })
   app.on('window-all-closed', () => void flushCache().finally(() => app.quit()))
 }
