@@ -1,0 +1,381 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Entry, PlaylistEntry, Settings, TrackMeta } from '../../shared/types'
+import { formatTime, invalidName, moveItems } from '../../shared/util'
+import { Library, type Source } from './Library'
+import { Player, type NowPlaying } from './Player'
+import { display, PlaylistView, type Item } from './Playlist'
+import { SettingsDialog } from './Settings'
+import { AskDialog, coverUrl, Icon, type Ask } from './ui'
+
+interface Doc {
+  /** Identifie la playlist ouverte, même avant son premier enregistrement. */
+  key: number
+  path: string | null
+  name: string
+  items: Item[]
+  past: Item[][]
+  dirty: boolean
+}
+interface Playing {
+  doc: number | null
+  id: string | null
+  path: string
+  queue: { id: string | null; path: string }[]
+  index: number
+  token: number
+}
+
+let counter = 0
+const uid = (): string => `t${++counter}`
+const blank = (): Doc => ({ key: ++counter, path: null, name: 'Nouvelle playlist', items: [], past: [], dirty: false })
+const playable = (items: Item[]) => items.filter((i) => i.path && i.status === 'ok').map((i) => ({ id: i.id, path: i.path! }))
+const message = (e: unknown): string => (e as Error).message
+
+export function App() {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [version, setVersion] = useState(1)
+  const [lists, setLists] = useState<Entry[]>([])
+  const [doc, setDoc] = useState<Doc>(blank)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [meta, setMeta] = useState<Record<string, TrackMeta>>({})
+  const [now, setNow] = useState<Playing | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const [toast, setToast] = useState<{ text: string; bad: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [side, setSide] = useState(() => Number(localStorage.getItem('side')) || 360)
+  const menu = useRef<HTMLDivElement>(null)
+  const docRef = useRef(doc)
+  docRef.current = doc
+
+  const notify = useCallback((text: string, bad = false) => setToast({ text, bad }), [])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), toast.bad ? 7000 : 3000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const question = (a: Omit<Ask, 'resolve'>) =>
+    new Promise<{ id: string; value: string } | null>((resolve) =>
+      setAsk({ ...a, resolve: (r) => { setAsk(null); resolve(r) } })
+    )
+
+  const reloadLists = async (): Promise<void> => {
+    try {
+      setLists(await window.api.listPlaylists())
+    } catch (e) {
+      notify(`Playlists : ${message(e)}`, true)
+    }
+  }
+
+  useEffect(() => {
+    void window.api.getSettings().then((s) => {
+      setSettings(s)
+      if (s.musicDir && s.playlistsDir) void reloadLists()
+      else setShowSettings(true)
+    })
+  }, [])
+
+  // Balises et durées : chargées par petits lots, pour remplir la liste progressivement.
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    const todo = [...new Set(doc.items.flatMap((i) => (i.path && !asked.current.has(i.path) ? [i.path] : [])))]
+    if (now && !asked.current.has(now.path)) todo.unshift(now.path)
+    todo.forEach((p) => asked.current.add(p))
+    void (async () => {
+      for (let i = 0; i < todo.length; i += 24) {
+        const batch = todo.slice(i, i + 24)
+        try {
+          const m = await window.api.metadata(batch)
+          setMeta((old) => ({ ...old, ...m }))
+        } catch {
+          batch.forEach((p) => asked.current.delete(p))
+        }
+      }
+    })()
+  }, [doc.items, now?.path])
+
+  const edit = (fn: (items: Item[]) => Item[]): void =>
+    setDoc((d) => ({ ...d, items: fn(d.items), past: [...d.past.slice(-49), d.items], dirty: true }))
+  const undo = (): void =>
+    setDoc((d) => (d.past.length ? { ...d, items: d.past.at(-1)!, past: d.past.slice(0, -1), dirty: true } : d))
+
+  const addSource = async (s: Source, index?: number): Promise<void> => {
+    const key = docRef.current.key
+    setBusy(true)
+    try {
+      const paths = s.kind === 'file' ? [s.path] : (await window.api.collectTracks(s.path)).map((e) => e.path)
+      if (!paths.length) return notify('Aucun morceau dans ce dossier.')
+      if (docRef.current.key !== key) return // playlist changée pendant le parcours
+      const added = paths.map((path): Item => ({ id: uid(), path, raw: null, title: '', duration: null, extra: [], status: 'ok' }))
+      edit((items) => {
+        const at = Math.min(index ?? items.length, items.length)
+        return [...items.slice(0, at), ...added, ...items.slice(at)]
+      })
+      notify(added.length > 1 ? `${added.length} morceaux ajoutés` : 'Morceau ajouté')
+    } catch (e) {
+      notify(message(e), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const remove = (ids: Set<string>): void => {
+    edit((items) => items.filter((i) => !ids.has(i.id)))
+    setSelected(new Set())
+  }
+
+  const save = async (): Promise<boolean> => {
+    const d = docRef.current
+    let name = d.name
+    if (!d.path) {
+      const r = await question({
+        title: 'Enregistrer la playlist', input: d.name, validate: invalidName,
+        actions: [{ id: 'ok', label: 'Enregistrer', kind: 'primary' }]
+      })
+      if (!r) return false
+      name = r.value
+    }
+    setBusy(true)
+    try {
+      // Durées encore inconnues : on les lit avant d'écrire.
+      const unknown = [...new Set(d.items.flatMap((i) => (i.path && !meta[i.path] ? [i.path] : [])))]
+      const all = unknown.length ? { ...meta, ...(await window.api.metadata(unknown)) } : meta
+      const entries = d.items.map((i): PlaylistEntry => {
+        const { id: _id, ...rest } = i
+        if (!i.path) return rest
+        const v = display(i, all)
+        return { ...rest, title: v.artist ? `${v.artist} - ${v.title}` : v.title, duration: v.duration }
+      })
+      const e = await window.api.savePlaylist(d.path, name, entries)
+      setMeta(all)
+      setDoc((x) => (x.key === d.key ? { ...x, path: e.path, name: e.name, dirty: x.items !== d.items } : x))
+      notify(`« ${e.name} » enregistrée`)
+      void reloadLists()
+      return true
+    } catch (e) {
+      notify(message(e), true)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Vrai si l'on peut quitter la playlist en cours sans perdre de travail. */
+  const guard = async (): Promise<boolean> => {
+    if (!docRef.current.dirty) return true
+    const r = await question({
+      title: 'Enregistrer les modifications ?',
+      text: `« ${docRef.current.name} » a été modifiée.`,
+      actions: [{ id: 'save', label: 'Enregistrer', kind: 'primary' }, { id: 'drop', label: 'Ne pas enregistrer', kind: 'danger' }]
+    })
+    return r?.id === 'drop' || (r?.id === 'save' && (await save()))
+  }
+
+  const show = (d: Doc): void => {
+    setDoc(d)
+    setSelected(new Set())
+  }
+  const open = async (e: Entry): Promise<void> => {
+    menu.current?.hidePopover()
+    if (e.path === doc.path || !(await guard())) return
+    setBusy(true)
+    try {
+      const entries = await window.api.loadPlaylist(e.path)
+      show({ key: ++counter, path: e.path, name: e.name, items: entries.map((x) => ({ ...x, id: uid() })), past: [], dirty: false })
+      const lost = entries.filter((x) => x.status === 'missing').length
+      if (lost) notify(`${lost} morceau${lost > 1 ? 'x' : ''} introuvable${lost > 1 ? 's' : ''} : conservé${lost > 1 ? 's' : ''} dans la playlist.`, true)
+    } catch (err) {
+      notify(message(err), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const create = async (): Promise<void> => {
+    menu.current?.hidePopover()
+    if (await guard()) show(blank())
+  }
+  const rename = async (): Promise<void> => {
+    const r = await question({
+      title: 'Renommer la playlist', input: doc.name, validate: invalidName,
+      actions: [{ id: 'ok', label: 'Renommer', kind: 'primary' }]
+    })
+    if (!r) return
+    try {
+      const e = doc.path ? await window.api.renamePlaylist(doc.path, r.value) : { path: null, name: r.value }
+      setDoc((d) => ({ ...d, ...e }))
+      void reloadLists()
+    } catch (e) {
+      notify(message(e), true)
+    }
+  }
+  const destroy = async (): Promise<void> => {
+    if (!doc.path) return
+    const r = await question({
+      title: `Supprimer « ${doc.name} » ?`,
+      text: 'Le fichier sera effacé du NAS, sans passer par une corbeille. Vos morceaux ne sont pas touchés.',
+      actions: [{ id: 'ok', label: 'Supprimer', kind: 'danger' }]
+    })
+    if (!r) return
+    try {
+      await window.api.deletePlaylist(doc.path)
+      show(blank())
+      void reloadLists()
+    } catch (e) {
+      notify(message(e), true)
+    }
+  }
+
+  // Lecture
+  const playItem = (id: string): void => {
+    const queue = playable(doc.items)
+    const index = queue.findIndex((q) => q.id === id)
+    if (index < 0) return notify('Ce morceau ne peut pas être lu ici.', true)
+    setNow({ doc: doc.key, id, path: queue[index]!.path, queue, index, token: ++counter })
+  }
+  const playFile = (path: string, siblings: string[]): void =>
+    setNow({ doc: null, id: null, path, queue: siblings.map((p) => ({ id: null, path: p })), index: siblings.indexOf(path), token: ++counter })
+  const step = (by: number): void =>
+    setNow((n) => {
+      const t = n?.queue[n.index + by]
+      return n && t ? { ...n, ...t, index: n.index + by, token: ++counter } : n
+    })
+  // La file suit les modifications tant que la playlist écoutée reste ouverte.
+  useEffect(() => {
+    setNow((n) => {
+      if (!n || n.doc !== doc.key) return n
+      const queue = playable(doc.items)
+      const index = queue.findIndex((q) => q.id === n.id)
+      if (index >= 0) return { ...n, queue, index }
+      // Morceau en cours retiré : on enchaînera avec celui qui le suivait.
+      const following = n.queue.slice(n.index + 1).find((f) => queue.some((q) => q.id === f.id))
+      const at = following ? queue.findIndex((q) => q.id === following.id) : queue.length
+      return { ...n, queue: [...queue.slice(0, at), { id: n.id, path: n.path }, ...queue.slice(at)], index: at }
+    })
+  }, [doc.items, doc.key])
+
+  useEffect(() => window.api.setDirty(doc.dirty), [doc.dirty])
+  const actions = { save, undo, guard, dialog: !!ask || showSettings }
+  const latest = useRef(actions)
+  latest.current = actions
+  useEffect(() => {
+    const off = window.api.onCloseRequest(() => {
+      if (!latest.current.dialog) void latest.current.guard().then((ok) => ok && window.api.closeNow())
+    })
+    const key = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || latest.current.dialog) return
+      const k = e.key.toLowerCase()
+      if (k === 's') void latest.current.save()
+      else if (k === 'z' && !(e.target as HTMLElement).closest('input')) latest.current.undo()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', key)
+    return () => {
+      off()
+      window.removeEventListener('keydown', key)
+    }
+  }, [])
+
+  if (!settings) return null
+  const nm = now ? meta[now.path] : undefined
+  const playing: NowPlaying | null = now && {
+    path: now.path, token: now.token, artist: nm?.artist ?? '', duration: nm?.duration ?? null,
+    title: nm?.title ?? now.path.split(/[\\/]/).pop()!
+  }
+  const total = doc.items.reduce((t, i) => t + (display(i, meta).duration ?? 0), 0)
+  const count = doc.items.length
+
+  return (
+    <div className="app" style={{ gridTemplateColumns: `${side}px 8px minmax(0, 1fr)` }}>
+      <Backdrop src={now ? coverUrl(now.path, 160, version) : null} />
+      <header className="titlebar">M3U8 Creator</header>
+
+      <aside className="glass panel" aria-label="Bibliothèque">
+        <div className="panel-head">
+          <h1>Bibliothèque</h1>
+          <button className="icon-btn" aria-label="Actualiser" title="Relire le NAS" onClick={async () => {
+            await window.api.refresh()
+            setVersion((v) => v + 1)
+            void reloadLists()
+          }}><Icon name="refresh" /></button>
+          <button className="icon-btn" aria-label="Paramètres" title="Paramètres" onClick={() => setShowSettings(true)}><Icon name="settings" /></button>
+        </div>
+        {settings.musicDir && (
+          <Library root={settings.musicDir} version={version} playing={now?.path ?? null} onAdd={(s) => void addSource(s)} onPlay={playFile} />
+        )}
+      </aside>
+
+      <div className="splitter" role="separator" aria-orientation="vertical"
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => {
+          if (e.buttons) setSide(Math.max(260, Math.min(e.clientX - 12, window.innerWidth - 480)))
+        }}
+        onPointerUp={() => localStorage.setItem('side', String(side))} />
+
+      <main className="glass panel" aria-busy={busy}>
+        <div className="panel-head list-head">
+          <div className="list-title">
+            <button className="picker" popoverTarget="lists" title="Changer de playlist">
+              <span>{doc.name}</span><Icon name="down" />
+            </button>
+            <p>
+              {count} titre{count > 1 ? 's' : ''}{total > 0 && ` · ${formatTime(total)}`}
+              {doc.dirty && <em> · Non enregistrée</em>}
+            </p>
+          </div>
+          <button className="icon-btn" aria-label="Annuler la dernière modification" title="Annuler (Ctrl+Z)" disabled={!doc.past.length} onClick={undo}><Icon name="undo" /></button>
+          <button className="icon-btn" aria-label="Renommer" title="Renommer" onClick={() => void rename()}><Icon name="pencil" /></button>
+          <button className="icon-btn" aria-label="Supprimer la playlist" title="Supprimer" disabled={!doc.path} onClick={() => void destroy()}><Icon name="trash" /></button>
+          <button className="btn primary" title="Ctrl+S" disabled={busy || (!doc.dirty && !!doc.path)} onClick={() => void save()}>Enregistrer</button>
+        </div>
+        <div id="lists" popover="auto" ref={menu} className="menu">
+          <button onClick={() => void create()}><Icon name="plus" />Nouvelle playlist</button>
+          <div className="scroll">
+            {lists.map((l) => (
+              <button key={l.path} className={l.path === doc.path ? 'current' : ''} onClick={() => void open(l)}><Icon name="note" />{l.name}</button>
+            ))}
+            {!lists.length && <p className="hint">Aucune playlist enregistrée pour l'instant.</p>}
+          </div>
+        </div>
+        <PlaylistView key={doc.key} items={doc.items} meta={meta} version={version} selected={selected} onSelect={setSelected}
+          playingId={now?.doc === doc.key ? now.id : null} onPlay={playItem} onRemove={remove}
+          onMove={(ids, i) => edit((items) => moveItems(items, ids, i))} onDropSource={(s, i) => void addSource(s, i)} />
+      </main>
+
+      <Player now={playing} version={version} hasNext={!!now && now.index + 1 < now.queue.length}
+        onNext={() => step(1)} onPrev={() => step(-1)} onError={(m) => notify(m, true)}
+        onStart={() => {
+          const first = playable(doc.items)[0]
+          if (first) playItem(first.id)
+        }} />
+
+      {toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role={toast.bad ? 'alert' : 'status'}>{toast.text}</div>}
+      {ask && <AskDialog key={ask.title} ask={ask} />}
+      {showSettings && (
+        <SettingsDialog initial={settings} onClose={settings.musicDir && settings.playlistsDir ? () => setShowSettings(false) : undefined}
+          onSave={async (s) => {
+            setSettings(await window.api.setSettings(s))
+            setVersion((v) => v + 1)
+            setShowSettings(false)
+            void reloadLists()
+          }} />
+      )}
+    </div>
+  )
+}
+
+/** Fond teinté par la pochette en cours, avec fondu enchaîné. */
+function Backdrop({ src }: { src: string | null }) {
+  const [shown, setShown] = useState<string | null>(null)
+  useEffect(() => {
+    if (!src) return
+    const img = new Image()
+    img.onload = () => setShown(src)
+    img.onerror = () => setShown(null)
+    img.src = src
+    return () => {
+      img.onload = img.onerror = null
+    }
+  }, [src])
+  return <div className="backdrop" aria-hidden="true">{shown && <img key={shown} src={shown} alt="" />}</div>
+}

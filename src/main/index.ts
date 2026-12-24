@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
+import type { FolderCheck, PlaylistEntry, Settings, TrackMeta } from '../shared/types'
+import { describeError, isInside, normalizeFolder } from './fsutil'
+import * as library from './library'
+import { clearCoverMisses, mediaHandler } from './media'
+import { flushCache, getMeta, initCache } from './metadata'
+import * as playlists from './playlists'
+import { clean, readSettings } from './settings'
+import { pruneCache } from './transcode'
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+])
+
+let win: BrowserWindow | null = null
+let settings: Settings = clean({})
+let dirty = false
+
+const data = (...p: string[]): string => path.join(app.getPath('userData'), ...p)
+
+/** Enregistre un canal IPC en traduisant les erreurs système en messages lisibles. */
+function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => Promise<R> | R): void {
+  ipcMain.handle(channel, async (_e, ...args) => {
+    try {
+      return await fn(...(args as A))
+    } catch (e) {
+      throw new Error(describeError(e))
+    }
+  })
+}
+
+/** L'interface ne peut désigner que des chemins situés sous les dossiers configurés. */
+function inMusic(p: string): string {
+  if (!isInside(settings.musicDir, p)) throw new Error('Ce fichier est hors du dossier de musique.')
+  return p
+}
+function inPlaylists(p: string): string {
+  if (!isInside(settings.playlistsDir, p) || !playlists.isPlaylist(p)) {
+    throw new Error('Ce fichier est hors du dossier des playlists.')
+  }
+  return p
+}
+
+async function checkFolder(input: string, writable: boolean): Promise<FolderCheck> {
+  const p = normalizeFolder(input)
+  const fail = (message: string): FolderCheck => ({ ok: false, message, path: p })
+  if (!p) return fail('Indiquez un dossier.')
+  if (/^smb:/i.test(p)) return fail('Sous Linux, montez le partage SMB (par ex. dans /mnt/nas), puis choisissez ce dossier.')
+  if (!path.isAbsolute(p)) return fail('Indiquez un chemin complet, par ex. \\\\NAS\\Musique.')
+  try {
+    await fs.readdir(p)
+  } catch (e) {
+    return fail(describeError(e))
+  }
+  if (writable) {
+    const probe = path.join(p, `.${randomUUID()}.tmp`)
+    try {
+      await fs.writeFile(probe, '')
+      await fs.rm(probe)
+    } catch {
+      return fail("Le dossier est lisible, mais l'écriture y est refusée.")
+    }
+  }
+  return { ok: true, message: writable ? 'Accessible en lecture et écriture' : 'Accessible', path: p }
+}
+
+function registerIpc(): void {
+  handle('settings:get', () => settings)
+  handle('settings:set', async (s: Settings) => {
+    settings = clean(s)
+    await fs.writeFile(data('settings.json'), JSON.stringify(settings, null, 2))
+    library.clearCaches()
+    clearCoverMisses()
+    return settings
+  })
+  handle('folder:choose', async (current: string) => {
+    const r = await dialog.showOpenDialog(win!, {
+      properties: ['openDirectory'],
+      defaultPath: current || undefined
+    })
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
+  handle('folder:check', checkFolder)
+  handle('library:list', (p: string) => library.listDir(inMusic(p)))
+  handle('library:collect', (p: string) => library.collect(inMusic(p)))
+  handle('library:search', (q: string) => library.search(settings.musicDir, q))
+  handle('library:refresh', () => {
+    library.clearCaches()
+    clearCoverMisses()
+  })
+  handle('library:metadata', async (paths: string[]) => {
+    const out: Record<string, TrackMeta> = {}
+    await Promise.all(
+      paths.map(async (p) => {
+        const m = await getMeta(inMusic(p)).catch(() => null)
+        if (m) out[p] = m
+      })
+    )
+    return out
+  })
+  handle('playlists:list', () => playlists.list(settings.playlistsDir))
+  handle('playlists:load', (p: string) => playlists.load(inPlaylists(p), settings.musicDir))
+  handle('playlists:save', (p: string | null, name: string, entries: PlaylistEntry[]) => {
+    for (const e of entries) if (e.path) inMusic(e.path)
+    return playlists.save(p && inPlaylists(p), settings.playlistsDir, name, entries, settings.pathStyle)
+  })
+  handle('playlists:rename', (p: string, name: string) => playlists.rename(inPlaylists(p), name))
+  handle('playlists:delete', (p: string) => fs.unlink(inPlaylists(p)))
+  ipcMain.on('app:dirty', (_e, d: boolean) => (dirty = d))
+  ipcMain.on('app:close', () => win?.destroy())
+}
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1320,
+    height: 860,
+    minWidth: 860,
+    minHeight: 560,
+    show: false,
+    backgroundColor: '#0d1417',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#dfe8e6', height: 44 },
+    webPreferences: { preload: path.join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true }
+  })
+  win.removeMenu()
+  win.once('ready-to-show', () => win?.show())
+  win.on('close', (e) => {
+    if (!dirty) return
+    e.preventDefault()
+    win?.webContents.send('app:close-request')
+  })
+  win.on('closed', () => (win = null))
+  win.webContents.on('render-process-gone', () => (dirty = false))
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => {
+    if (win?.isMinimized()) win.restore()
+    win?.focus()
+  })
+  void app.whenReady().then(async () => {
+    settings = await readSettings(data('settings.json'))
+    await initCache(data('metadata.json'))
+    void pruneCache(data('audio-cache')).catch(() => {})
+    protocol.handle(
+      'media',
+      mediaHandler({ musicDir: () => settings.musicDir, thumbDir: data('thumbs'), audioDir: data('audio-cache') })
+    )
+    registerIpc()
+    createWindow()
+  })
+  app.on('window-all-closed', () => void flushCache().finally(() => app.quit()))
+}
