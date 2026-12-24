@@ -1,46 +1,83 @@
+<img src="build/icon.svg" width="96" alt="">
+
 # M3U8 Creator
 
-Application de bureau pour créer et modifier des playlists M3U8 stockées sur un NAS (SMB), destinées à un lecteur WiiM.
+A desktop app for creating and editing M3U8 playlists stored on a NAS (SMB), made for WiiM streamers. It can also send a track or a whole playlist to the WiiM, which then plays straight from the NAS, even with the PC turned off.
 
-## Commandes
+The user interface is in French.
 
-| Commande | Effet |
+## Features
+
+- Browse the music folders on your NAS, with `cover.*` or `folder.*` images shown in place of folder icons
+- Build playlists by dragging tracks or whole folders, then reorder them; title, artist, album and duration are read from the files
+- Accent-insensitive search across the library
+- Built-in player, including formats Chromium cannot decode (ALAC, AIFF, WMA, DSD…), converted on the fly with FFmpeg
+- Play on the PC or control the WiiM from the same buttons
+- Your music files are never modified: on the NAS, the app only writes to the playlists folder
+
+## Install
+
+Download the Windows installer from the [latest release](https://github.com/yvon242/M3U8Creator/releases/latest). It is not code-signed, so Windows SmartScreen may show a warning.
+
+There is no Linux package yet. The code is written to support Linux, but this has not been tested; see [Development](#development) to build it yourself.
+
+## Connecting to the NAS
+
+- **Windows:** use `\\NAS\Share\Music` or a mapped network drive. Windows handles the sign-in, so open the share once in File Explorer and save your credentials.
+- **Linux:** mount the share first, then select the mounted folder. For example:
+  `sudo mount -t cifs //NAS/Share /mnt/nas -o username=me,uid=$(id -u),iocharset=utf8`
+
+## Playing on the WiiM
+
+1. In the settings (*Paramètres*), enter the WiiM's IP address or click *Rechercher* to find it.
+2. Enter the NAS account the WiiM will use to read your files.
+3. Use the *Ce PC* button at the bottom right to choose the device, send the current track or send the whole playlist.
+
+> [!WARNING]
+> The WiiM exposes the NAS username and password in plain text to any device on your local network. Use a dedicated read-only account limited to the music share, never an administrator account. On the PC, the app stores the password encrypted by the operating system.
+
+- The WiiM receives a copy of the playlist. If you edit the playlist, send it again.
+- Missing files and radio streams are not sent.
+
+## Playlist format
+
+Playlists are saved as UTF-8 with relative paths by default, such as `../Music/Album/01.flac`. This format has been tested on a WiiM Ultra over SMB. Full paths are available in the settings.
+
+## Shortcuts
+
+| Keys | Action |
 |---|---|
-| `npm install` | Installe les dépendances |
-| `npm run dev` | Lance l'application en développement |
-| `npm test` / `npm run typecheck` | Tests / vérification des types |
-| `npm run dist:win` | Produit l'installateur Windows dans `dist/` |
-| `npm run dist:linux` | Produit l'AppImage et le `.deb` (à lancer sous Linux) |
+| `Ctrl+S` | Save |
+| `Ctrl+Z` | Undo |
+| `Space` | Play / pause |
+| `Delete` | Remove the selected tracks |
+| `Alt+↑` / `Alt+↓` | Move the selected tracks |
+| `Ctrl+click` / `Shift+click` | Select several tracks |
 
-Si Vitest affiche « failed to find the runner », le terminal est ouvert sur `c:\` : refaire `cd C:\Dev\M3u8Creator` avec un C majuscule.
+## Development
 
-## Accès au NAS
+Requires Node.js 22.12 or later.
 
-- **Windows** : chemins `\\NAS\Partage\Musique`. L'authentification est celle de Windows ; ouvrir le partage une fois dans l'explorateur en mémorisant l'identifiant.
-- **Linux** : monter d'abord le partage, puis choisir le dossier monté. Exemple :
-  `sudo mount -t cifs //NAS/Partage /mnt/nas -o username=moi,uid=$(id -u),iocharset=utf8`
+| Command | Description |
+|---|---|
+| `npm install` | Install dependencies |
+| `npm run dev` | Run the app in development mode |
+| `npm test` | Run the tests |
+| `npm run typecheck` | Check types |
+| `npm run dist:win` | Build the Windows installer into `dist/` |
+| `npm run dist:linux` | Build the AppImage and `.deb` packages (run on Linux) |
 
-## Format des playlists
+The app is built with Electron, React and TypeScript:
 
-UTF-8 et chemins relatifs (`../Musique/Album/01.flac`) par défaut : format validé sur un WiiM Ultra via SMB.
+- `src/main`: file access, M3U format, metadata, cover art, FFmpeg conversion, WiiM control
+- `src/preload`: the restricted API exposed to the interface
+- `src/renderer`: the React interface
+- `src/shared`: shared types and helpers
 
-## Raccourcis
+Converted audio is kept in a local cache, trimmed to 2 GB at startup.
 
-`Ctrl+S` enregistrer · `Ctrl+Z` annuler · `Espace` lecture/pause · `Suppr` retirer · `Alt+↑/↓` déplacer · `Ctrl/Maj+clic` sélection multiple
+If Vitest reports "failed to find the runner" on Windows, your terminal is probably using a lowercase drive letter. Run `cd` again with an uppercase one, such as `C:\`.
 
-## Organisation
+## Third-party software
 
-- `src/main` : accès aux fichiers, format M3U, métadonnées, pochettes, conversion FFmpeg
-- `src/preload` : API restreinte exposée à l'interface
-- `src/renderer` : interface React
-- `src/shared` : types et fonctions communes
-
-L'application n'écrit que dans le dossier des playlists. Les formats que Chromium ne lit pas (ALAC, AIFF, WMA, DSD…) sont convertis en FLAC dans un cache local limité à 2 Go, nettoyé au démarrage.
-
-## Lecture sur le WiiM
-
-Dans les paramètres : adresse IP du WiiM (bouton « Rechercher ») et compte NAS qu'il utilisera. En bas à droite du lecteur, le menu « Ce PC » permet de choisir l'appareil piloté, d'envoyer le morceau en cours ou toute la playlist. Le WiiM lit ensuite les fichiers directement sur le NAS : le PC peut être éteint.
-
-- **Sécurité** : le WiiM laisse l'identifiant du NAS lisible sur le réseau local. Utiliser un compte en lecture seule, limité au partage de musique, jamais « admin ». Sur le PC, le mot de passe est chiffré par le système.
-- La file envoyée est une copie : après une modification de la playlist, il faut la renvoyer.
-- Les morceaux introuvables et les flux radio ne sont pas envoyés.
+The installer bundles [FFmpeg](https://ffmpeg.org) through [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static), which is distributed under the GPL-3.0-or-later license.
