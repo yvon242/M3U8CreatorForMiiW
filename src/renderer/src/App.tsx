@@ -311,7 +311,7 @@ export function App() {
     setNow({ doc: doc.key, id, path: queue[index]!.path, queue, index, token: ++counter })
   }
   const playFile = (path: string, siblings: string[]): void => {
-    const name = path.split(/[\\/]/).at(-2) || 'M3U8 Creator'
+    const name = path.split(/[\\/]/).at(-2) || 'M3U8 Creator For MiiW'
     if (output === 'wiim') return void send(name, null, siblings.map((p) => ({ id: null, path: p })), siblings.indexOf(path))
     setNow({ doc: null, id: null, path, queue: siblings.map((p) => ({ id: null, path: p })), index: siblings.indexOf(path), token: ++counter })
   }
@@ -373,7 +373,7 @@ export function App() {
   return (
     <div className="app" style={{ gridTemplateColumns: `${side}px 8px minmax(0, 1fr)` }}>
       <Backdrop src={shownPath ? coverUrl(shownPath, 160, version) : null} />
-      <header className="titlebar">M3U8 Creator</header>
+      <header className="titlebar">M3U8 Creator For MiiW</header>
 
       <aside className="glass panel" aria-label={tr.library}>
         <div className="panel-head">

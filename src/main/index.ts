@@ -8,12 +8,15 @@ import { describeError, isInside, normalizeFolder } from './fsutil'
 import * as library from './library'
 import { clearCoverMisses, mediaHandler } from './media'
 import { flushCache, getMeta, initCache } from './metadata'
+import { migrateProfile } from './migrate'
 import * as playlists from './playlists'
 import { clean, readSettings, type Stored } from './settings'
 import { showSplash } from './splash'
 import { pruneCache } from './transcode'
 import * as wiim from './wiim'
 import icon from '../../build/icon.png?asset'
+
+migrateProfile(app.getPath('userData'))
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
