@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { tr } from '../shared/i18n'
 
 export const AUDIO = /\.(mp3|flac|m4a|aac|ogg|oga|opus|wav|alac|aiff?|wma|dsf|dff|ape|wv)$/i
 /** Dossiers système des NAS (Synology, QNAP) et de Windows. */
@@ -48,22 +49,22 @@ export function describeError(e: unknown): string {
   const code = (e as NodeJS.ErrnoException)?.code
   switch (code) {
     case 'ENOENT':
-      return 'Dossier ou fichier introuvable. Vérifiez le chemin et que le NAS est allumé.'
+      return tr.errNotFound
     case 'EACCES':
     case 'EPERM':
-      return 'Accès refusé. Vérifiez vos droits sur le partage du NAS.'
+      return tr.errDenied
     case 'EEXIST':
-      return 'Une playlist porte déjà ce nom.'
+      return tr.errExists
     case 'ENOTDIR':
-      return "Ce chemin n'est pas un dossier."
+      return tr.errNotDir
     case 'ENOSPC':
-      return "Il n'y a plus d'espace libre sur le NAS."
+      return tr.errSpace
     case 'UNKNOWN':
     case 'ENETUNREACH':
     case 'EHOSTUNREACH':
     case 'EHOSTDOWN':
     case 'ETIMEDOUT':
-      return "Le NAS ne répond pas, ou refuse vos identifiants. Ouvrez d'abord le partage dans l'explorateur de fichiers."
+      return tr.errNas
     default:
       return e instanceof Error ? e.message : String(e)
   }

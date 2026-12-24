@@ -4,7 +4,7 @@
 
 A desktop app for creating and editing M3U8 playlists stored on a NAS (SMB), made for WiiM streamers. It can also send a track or a whole playlist to the WiiM, which then plays straight from the NAS, even with the PC turned off.
 
-The user interface is in French.
+The user interface is available in English and French. It follows your system language on first launch, and you can change it in the settings.
 
 ## Features
 
@@ -29,9 +29,9 @@ There is no Linux package yet. The code is written to support Linux, but this ha
 
 ## Playing on the WiiM
 
-1. In the settings (*Paramètres*), enter the WiiM's IP address or click *Rechercher* to find it.
+1. In the settings, enter the WiiM's IP address or click *Find*.
 2. Enter the NAS account the WiiM will use to read your files.
-3. Use the *Ce PC* button at the bottom right to choose the device, send the current track or send the whole playlist.
+3. Use the *This PC* button at the bottom right to choose the device, send the current track or send the whole playlist.
 
 > [!WARNING]
 > The WiiM exposes the NAS username and password in plain text to any device on your local network. Use a dedicated read-only account limited to the music share, never an administrator account. On the PC, the app stores the password encrypted by the operating system.
@@ -72,7 +72,7 @@ The app is built with Electron, React and TypeScript:
 - `src/main`: file access, M3U format, metadata, cover art, FFmpeg conversion, WiiM control
 - `src/preload`: the restricted API exposed to the interface
 - `src/renderer`: the React interface
-- `src/shared`: shared types and helpers
+- `src/shared`: shared types, helpers and translations (`i18n.ts`)
 
 Converted audio is kept in a local cache, trimmed to 2 GB at startup.
 

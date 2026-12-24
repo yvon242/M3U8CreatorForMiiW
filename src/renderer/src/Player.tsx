@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { tr } from '../../shared/i18n'
 import type { WiimCommand, WiimStatus } from '../../shared/types'
 import { formatTime } from '../../shared/util'
 import { Cover, Icon } from './ui'
@@ -146,13 +147,13 @@ export function Player({ now, version, onNext, onPrev, onStart, onError, hasNext
     menu.current?.hidePopover()
     f()
   }
-  const title = wiim ? (remote ? remote.title || 'Rien en lecture' : `${wiimName} ne répond pas`) : (now?.title ?? 'Rien en lecture')
+  const title = wiim ? (remote ? remote.title || tr.nothingPlaying : tr.notResponding(wiimName ?? 'WiiM')) : (now?.title ?? tr.nothingPlaying)
   const subtitle = wiim
-    ? !remote ? 'Nouvelle tentative en cours…' : remote.state === 'loading' ? 'Chargement…' : remote.artist
-    : now ? (waiting ? 'Chargement…' : now.artist) : 'Double-cliquez sur un morceau'
+    ? !remote ? tr.retrying : remote.state === 'loading' ? tr.loading : remote.artist
+    : now ? (waiting ? tr.loading : now.artist) : tr.doubleClickTrack
 
   return (
-    <footer className="player glass" aria-label="Lecteur">
+    <footer className="player glass" aria-label={tr.player}>
       <audio ref={audio}
         onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
         onPlaying={() => setWaiting(false)} onWaiting={() => setWaiting(true)}
@@ -165,7 +166,7 @@ export function Player({ now, version, onNext, onPrev, onStart, onError, hasNext
         onError={() => {
           setWaiting(false)
           setPaused(true)
-          if (now) onError(`Lecture impossible : ${now.title}`)
+          if (now) onError(tr.cannotPlay(now.title))
         }} />
       <div className="now">
         <Cover path={wiim ? remotePath : (now?.path ?? null)} size={160} version={version} fallback="note" />
@@ -175,36 +176,36 @@ export function Player({ now, version, onNext, onPrev, onStart, onError, hasNext
         </div>
       </div>
       <div className="transport">
-        <button className="icon-btn" aria-label="Précédent" disabled={!loaded} onClick={prev}><Icon name="prev" size={20} /></button>
-        <button className="play" aria-label={paused ? 'Lecture' : 'Pause'} disabled={wiim && !remote} onClick={toggle}><Icon name={paused ? 'play' : 'pause'} size={22} /></button>
-        <button className="icon-btn" aria-label="Suivant" disabled={wiim ? !loaded : !hasNext} onClick={next}><Icon name="next" size={20} /></button>
+        <button className="icon-btn" aria-label={tr.previous} disabled={!loaded} onClick={prev}><Icon name="prev" size={20} /></button>
+        <button className="play" aria-label={paused ? tr.play : tr.pause} disabled={wiim && !remote} onClick={toggle}><Icon name={paused ? 'play' : 'pause'} size={22} /></button>
+        <button className="icon-btn" aria-label={tr.next} disabled={wiim ? !loaded : !hasNext} onClick={next}><Icon name="next" size={20} /></button>
       </div>
       <div className="progress">
         <span className="time">{formatTime(loaded ? pos : null)}</span>
-        <input type="range" aria-label="Position" min={0} max={total || 1} step={0.1} value={loaded ? pos : 0} disabled={!loaded || !total}
+        <input type="range" aria-label={tr.position} min={0} max={total || 1} step={0.1} value={loaded ? pos : 0} disabled={!loaded || !total}
           style={fill(loaded && total ? pos / total : 0)}
           onChange={(e) => setSeek(Number(e.target.value))}
           onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
         <span className="time">{formatTime(loaded ? total || null : null)}</span>
       </div>
       <div className="volume">
-        <button className="icon-btn" aria-label={muted ? 'Rétablir le son' : 'Couper le son'} disabled={wiim && !remote}
+        <button className="icon-btn" aria-label={muted ? tr.unmute : tr.mute} disabled={wiim && !remote}
           onClick={() => (wiim ? control('mute', muted ? 0 : 1) : setMuted(!muted))}>
           <Icon name={muted || !volume ? 'mute' : 'volume'} />
         </button>
-        <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={muted ? 0 : volume} disabled={wiim && !remote}
+        <input type="range" aria-label={tr.volume} min={0} max={1} step={0.01} value={muted ? 0 : volume} disabled={wiim && !remote}
           style={fill(muted ? 0 : volume)} onChange={(e) => changeVolume(Number(e.target.value))} />
       </div>
-      <button className={'output' + (wiim ? ' active' : '')} popoverTarget="output" title="Choisir l'appareil de lecture">
-        <Icon name={wiim ? 'cast' : 'screen'} /><span>{wiim ? wiimName : 'Ce PC'}</span>
+      <button className={'output' + (wiim ? ' active' : '')} popoverTarget="output" title={tr.chooseOutput}>
+        <Icon name={wiim ? 'cast' : 'screen'} /><span>{wiim ? wiimName : tr.thisPc}</span>
       </button>
       <div id="output" popover="auto" ref={menu} className="menu output-menu">
-        <button className={wiim ? '' : 'current'} onClick={pick(() => onOutput('pc'))}><Icon name="screen" />Ce PC</button>
-        <button className={wiim ? 'current' : ''} onClick={pick(() => onOutput('wiim'))}><Icon name="cast" />{wiimName ?? 'Configurer un WiiM…'}</button>
+        <button className={wiim ? '' : 'current'} onClick={pick(() => onOutput('pc'))}><Icon name="screen" />{tr.thisPc}</button>
+        <button className={wiim ? 'current' : ''} onClick={pick(() => onOutput('wiim'))}><Icon name="cast" />{wiimName ?? tr.setUpWiim}</button>
         {wiimName && (
           <div className="menu-group">
-            <button disabled={!now || busy} onClick={pick(onSendTrack)}><Icon name="note" />Envoyer le morceau en cours</button>
-            <button disabled={!canSendList || busy} onClick={pick(onSendList)}><Icon name="play" /><span>Envoyer « {listName} »</span></button>
+            <button disabled={!now || busy} onClick={pick(onSendTrack)}><Icon name="note" />{tr.sendTrack}</button>
+            <button disabled={!canSendList || busy} onClick={pick(onSendList)}><Icon name="play" /><span>{tr.sendList(listName)}</span></button>
           </div>
         )}
       </div>

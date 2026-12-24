@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { tr, type Language } from '../../shared/i18n'
 import type { FolderCheck, Settings, WiimDevice } from '../../shared/types'
 import { Modal } from './ui'
 
-export function SettingsDialog({ initial, onSave, onClose }: {
-  initial: Settings; onSave: (s: Settings, nasPassword: string | null) => Promise<void>; onClose?: () => void
+export function SettingsDialog({ initial, language, onLanguage, onSave, onClose }: {
+  initial: Settings; language: Language; onLanguage: (l: Language) => void
+  onSave: (s: Settings, nasPassword: string | null) => Promise<void>; onClose?: () => void
 }) {
   const [s, setS] = useState(initial)
   const [checks, setChecks] = useState<{ music?: FolderCheck; lists?: FolderCheck }>({})
@@ -25,7 +27,8 @@ export function SettingsDialog({ initial, onSave, onClose }: {
       setWiimError((e as Error).message)
     }
   }
-  const example = window.api.platform === 'win32' ? '\\\\NAS\\Partage\\' : '/mnt/nas/'
+  const windows = window.api.platform === 'win32'
+  const example = windows ? `\\\\NAS\\${tr.shareName}\\` : '/mnt/nas/'
 
   const save = async (): Promise<void> => {
     setBusy(true)
@@ -62,65 +65,72 @@ export function SettingsDialog({ initial, onSave, onClose }: {
         <button type="button" className="btn" onClick={async () => {
           const p = await window.api.chooseFolder(s[key])
           if (p) setS((x) => ({ ...x, [key]: p }))
-        }}>Parcourir…</button>
+        }}>{tr.browse}</button>
       </div>
       {check && <p className={check.ok ? 'good' : 'error'} role="status">{check.message}</p>}
     </div>
   )
 
   return (
-    <Modal title="Paramètres" onClose={onClose}>
+    <Modal title={tr.settings} onClose={onClose}>
       <form onSubmit={(e) => {
         e.preventDefault()
         void save()
       }}>
-        <p>
-          {window.api.platform === 'win32'
-            ? "Dossiers partagés du NAS. Si Windows demande un identifiant, ouvrez d'abord le partage dans l'explorateur."
-            : 'Dossiers du partage SMB, une fois celui-ci monté sur le système.'}
-        </p>
-        {folder('musicDir', checks.music, 'Dossier de la musique', example + 'Musique')}
-        {folder('playlistsDir', checks.lists, 'Dossier des playlists', example + 'Playlists')}
         <fieldset className="setting">
-          <legend>Chemins écrits dans les playlists</legend>
+          <legend>{tr.language}</legend>
+          <div className="segments">
+            {([['fr', 'Français'], ['en', 'English']] as const).map(([l, label]) => (
+              <label key={l} lang={l}>
+                <input type="radio" name="language" checked={language === l} onChange={() => onLanguage(l)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p>{windows ? tr.foldersWindows : tr.foldersLinux}</p>
+        {folder('musicDir', checks.music, tr.musicFolder, example + tr.musicName)}
+        {folder('playlistsDir', checks.lists, tr.playlistsFolder, example + 'Playlists')}
+        <fieldset className="setting">
+          <legend>{tr.pathsTitle}</legend>
           <label className="radio">
             <input type="radio" name="style" checked={s.pathStyle === 'relative'} onChange={() => setS({ ...s, pathStyle: 'relative' })} />
-            <span>Relatifs, conseillés pour le WiiM<code>../Musique/Album/01.flac</code></span>
+            <span>{tr.pathsRelative}<code>../{tr.musicName}/Album/01.flac</code></span>
           </label>
           <label className="radio">
             <input type="radio" name="style" checked={s.pathStyle === 'absolute'} onChange={() => setS({ ...s, pathStyle: 'absolute' })} />
-            <span>Complets<code>{example}{window.api.platform === 'win32' ? 'Musique\\Album\\01.flac' : 'Musique/Album/01.flac'}</code></span>
+            <span>{tr.pathsAbsolute}<code>{example}{tr.musicName}{windows ? '\\Album\\01.flac' : '/Album/01.flac'}</code></span>
           </label>
         </fieldset>
         <fieldset className="setting">
-          <legend>Lecture sur le WiiM (facultatif)</legend>
+          <legend>{tr.wiimTitle}</legend>
           <div className="row">
-            <input className="field" value={host} placeholder="Adresse IP du WiiM" aria-label="Adresse IP du WiiM" spellCheck={false}
+            <input className="field" value={host} placeholder={tr.wiimAddress} aria-label={tr.wiimAddress} spellCheck={false}
               onChange={(e) => setHost(e.target.value)} />
             <button type="button" className="btn" disabled={found === 'searching'} onClick={() => void discover()}>
-              {found === 'searching' ? 'Recherche…' : 'Rechercher'}
+              {found === 'searching' ? tr.finding : tr.find}
             </button>
           </div>
           {Array.isArray(found) && (found.length
             ? <div className="row wrap">{found.map((d) => (
               <button type="button" key={d.host} className={'btn' + (d.host === host ? ' chosen' : '')} onClick={() => setHost(d.host)}>{d.name} ({d.host})</button>
             ))}</div>
-            : <p>Aucun WiiM trouvé. Son adresse IP est indiquée dans WiiM Home.</p>)}
+            : <p>{tr.noWiimFound}</p>)}
           {wiimError && <p className="error" role="alert">{wiimError}</p>}
           <div className="row">
-            <input className="field" value={s.nasUser} placeholder="Compte NAS du WiiM" aria-label="Compte NAS du WiiM" autoComplete="off" spellCheck={false}
+            <input className="field" value={s.nasUser} placeholder={tr.nasUser} aria-label={tr.nasUser} autoComplete="off" spellCheck={false}
               onChange={(e) => setS({ ...s, nasUser: e.target.value })} />
-            <input className="field" type="password" value={password ?? ''} aria-label="Mot de passe NAS du WiiM" autoComplete="new-password"
-              placeholder={initial.hasNasPassword ? 'Mot de passe enregistré' : 'Mot de passe'}
+            <input className="field" type="password" value={password ?? ''} aria-label={tr.nasPassword} autoComplete="new-password"
+              placeholder={initial.hasNasPassword ? tr.passwordSaved : tr.password}
               onChange={(e) => setPassword(e.target.value || null)} />
           </div>
           <p className="note">
-            Utilisez un compte en lecture seule, jamais « admin » : le WiiM laisse ce mot de passe lisible sur votre réseau local.
+            {tr.nasNote}
           </p>
         </fieldset>
         <div className="modal-actions">
-          {onClose && <button type="button" className="btn" onClick={onClose}>Annuler</button>}
-          <button className="btn primary" disabled={busy}>{busy ? 'Vérification…' : 'Vérifier et enregistrer'}</button>
+          {onClose && <button type="button" className="btn" onClick={onClose}>{tr.cancel}</button>}
+          <button className="btn primary" disabled={busy}>{busy ? tr.checking : tr.checkAndSave}</button>
         </div>
       </form>
     </Modal>

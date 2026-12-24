@@ -1,4 +1,5 @@
 import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { tr } from '../../shared/i18n'
 import type { PlaylistEntry, TrackMeta } from '../../shared/types'
 import { formatTime } from '../../shared/util'
 import { DRAG_SOURCE, type Source } from './Library'
@@ -95,11 +96,11 @@ export function PlaylistView({ items, meta, version, playingId, selected, onSele
       {!items.length ? (
         <div className="empty">
           <Icon name="note" size={34} />
-          <h2>Cette playlist est vide</h2>
-          <p>Glissez ici des morceaux ou des dossiers entiers, ou utilisez le bouton + de la bibliothèque.</p>
+          <h2>{tr.emptyTitle}</h2>
+          <p>{tr.emptyText}</p>
         </div>
       ) : (
-        <div role="listbox" aria-multiselectable aria-label="Morceaux de la playlist">
+        <div role="listbox" aria-multiselectable aria-label={tr.playlistTracks}>
           {items.map((i, n) => {
             const d = display(i, meta)
             const playing = playingId === i.id
@@ -124,12 +125,12 @@ export function PlaylistView({ items, meta, version, playingId, selected, onSele
                 <span className="track-main">
                   <span className="track-title">{d.title}</span>
                   <span className="track-artist" title={i.raw ?? undefined}>
-                    {i.status === 'missing' ? `Introuvable : ${i.raw}` : i.status === 'stream' ? i.raw : d.artist}
+                    {i.status === 'missing' ? tr.notFound(i.raw ?? '') : i.status === 'stream' ? i.raw : d.artist}
                   </span>
                 </span>
                 <span className="track-album">{d.album}</span>
                 <span className="time">{formatTime(d.duration)}</span>
-                <button className="icon-btn" aria-label={`Retirer ${d.title}`} title="Retirer" onDoubleClick={(e) => e.stopPropagation()}
+                <button className="icon-btn" aria-label={tr.removeTrack(d.title)} title={tr.removeHint} onDoubleClick={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation()
                     onRemove(new Set([i.id]))

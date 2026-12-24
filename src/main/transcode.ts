@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { tr } from '../shared/i18n'
 import { getMeta } from './metadata'
 
 const MAX_CACHE = 2 * 1024 ** 3
@@ -10,7 +11,7 @@ const running = new Map<string, Promise<string>>()
 
 export function ffmpegPath(): string {
   const p = createRequire(import.meta.url)('ffmpeg-static') as string | null
-  if (!p) throw new Error("FFmpeg n'est pas disponible sur ce système.")
+  if (!p) throw new Error(tr.errFfmpeg)
   return p.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep)
 }
 

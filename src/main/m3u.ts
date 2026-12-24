@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PathStyle, PlaylistEntry } from '../shared/types'
+import { tr } from '../shared/i18n'
 import { isInside } from './fsutil'
 
 export type ParsedEntry = Omit<PlaylistEntry, 'status'> & { raw: string }
@@ -78,6 +79,6 @@ export function serialize(entries: PlaylistEntry[], playlistDir: string, style: 
 }
 
 function oneLineRaw(p: string): string {
-  if (/[\r\n]/.test(p)) throw new Error(`Nom de fichier incompatible avec le format M3U : ${p}`)
+  if (/[\r\n]/.test(p)) throw new Error(tr.errFileName(p))
   return p
 }

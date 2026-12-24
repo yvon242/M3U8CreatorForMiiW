@@ -15,6 +15,7 @@ const api: Api = {
   platform: process.platform,
   getSettings: call('settings:get'),
   setSettings: call('settings:set'),
+  setLanguage: call('settings:language'),
   wiimDiscover: call('wiim:discover'),
   wiimProbe: call('wiim:probe'),
   wiimStatus: call('wiim:status'),

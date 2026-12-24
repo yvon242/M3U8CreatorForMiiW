@@ -170,3 +170,10 @@ input[type='range']:disabled::-webkit-slider-thumb { visibility: hidden; }
   .player { grid-template-columns: minmax(130px, 1fr) auto minmax(150px, 1.3fr) 100px auto; gap: 12px; }
   .output { max-width: 110px; }
 }
+
+.segments { display: flex; width: max-content; padding: 3px; border-radius: 12px; border: 1px solid var(--line); background: rgb(0 0 0 / 0.28); }
+.segments label { cursor: pointer; }
+.segments input { position: absolute; opacity: 0; pointer-events: none; }
+.segments span { display: block; padding: 6px 18px; border-radius: 9px; color: var(--soft); }
+.segments input:checked + span { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.segments input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 1px; }

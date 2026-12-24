@@ -1,9 +1,12 @@
+import type { Language } from './i18n'
+
 export type PathStyle = 'relative' | 'absolute'
 
 export interface Settings {
   musicDir: string
   playlistsDir: string
   pathStyle: PathStyle
+  language: Language
   wiim: WiimDevice | null
   /** Compte NAS transmis au WiiM pour qu'il lise les fichiers lui-même. */
   nasUser: string
@@ -77,6 +80,8 @@ export interface Api {
   getSettings(): Promise<Settings>
   /** `nasPassword` null conserve le mot de passe enregistré. */
   setSettings(s: Settings, nasPassword: string | null): Promise<Settings>
+  /** Appliqué et enregistré aussitôt, sans dépendre des autres réglages. */
+  setLanguage(l: Language): Promise<void>
   wiimDiscover(): Promise<WiimDevice[]>
   wiimProbe(host: string): Promise<WiimDevice>
   wiimStatus(): Promise<WiimStatus>

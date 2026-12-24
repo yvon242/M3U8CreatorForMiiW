@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage } from 'electron'
 import type { FolderCheck, PlaylistEntry, Settings, TrackMeta, WiimCommand, WiimTrack } from '../shared/types'
+import { setLanguage, tr, type Language } from '../shared/i18n'
 import { describeError, isInside, normalizeFolder } from './fsutil'
 import * as library from './library'
 import { clearCoverMisses, mediaHandler } from './media'
@@ -36,12 +37,12 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => Pro
 
 /** L'interface ne peut désigner que des chemins situés sous les dossiers configurés. */
 function inMusic(p: string): string {
-  if (!isInside(settings.musicDir, p)) throw new Error('Ce fichier est hors du dossier de musique.')
+  if (!isInside(settings.musicDir, p)) throw new Error(tr.errOutsideMusic)
   return p
 }
 function inPlaylists(p: string): string {
   if (!isInside(settings.playlistsDir, p) || !playlists.isPlaylist(p)) {
-    throw new Error('Ce fichier est hors du dossier des playlists.')
+    throw new Error(tr.errOutsidePlaylists)
   }
   return p
 }
@@ -50,9 +51,10 @@ function publicSettings(): Settings {
   const { nasSecret, ...rest } = settings
   return { ...rest, hasNasPassword: !!nasSecret }
 }
+const writeSettings = (): Promise<void> => fs.writeFile(data('settings.json'), JSON.stringify(settings, null, 2))
 function encrypt(password: string): string {
   if (!password) return ''
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Le système ne permet pas de chiffrer le mot de passe.')
+  if (!safeStorage.isEncryptionAvailable()) throw new Error(tr.errEncrypt)
   return safeStorage.encryptString(password).toString('base64')
 }
 function nasAccount(): wiim.NasAccount {
@@ -60,20 +62,20 @@ function nasAccount(): wiim.NasAccount {
   try {
     return { user: settings.nasUser, password: safeStorage.decryptString(Buffer.from(settings.nasSecret, 'base64')) }
   } catch {
-    throw new Error('Le mot de passe NAS enregistré est illisible : saisissez-le à nouveau dans les paramètres.')
+    throw new Error(tr.errDecrypt)
   }
 }
 function wiimHost(): string {
-  if (!settings.wiim || !wiim.isLanHost(settings.wiim.host)) throw new Error('Configurez votre WiiM dans les paramètres.')
+  if (!settings.wiim || !wiim.isLanHost(settings.wiim.host)) throw new Error(tr.errNoWiim)
   return settings.wiim.host
 }
 
 async function checkFolder(input: string, writable: boolean): Promise<FolderCheck> {
   const p = normalizeFolder(input)
   const fail = (message: string): FolderCheck => ({ ok: false, message, path: p })
-  if (!p) return fail('Indiquez un dossier.')
-  if (/^smb:/i.test(p)) return fail('Sous Linux, montez le partage SMB (par ex. dans /mnt/nas), puis choisissez ce dossier.')
-  if (!path.isAbsolute(p)) return fail('Indiquez un chemin complet, par ex. \\\\NAS\\Musique.')
+  if (!p) return fail(tr.folderRequired)
+  if (/^smb:/i.test(p)) return fail(tr.folderMount)
+  if (!path.isAbsolute(p)) return fail(tr.folderAbsolute)
   try {
     await fs.readdir(p)
   } catch (e) {
@@ -85,20 +87,26 @@ async function checkFolder(input: string, writable: boolean): Promise<FolderChec
       await fs.writeFile(probe, '')
       await fs.rm(probe)
     } catch {
-      return fail("Le dossier est lisible, mais l'écriture y est refusée.")
+      return fail(tr.folderReadOnly)
     }
   }
-  return { ok: true, message: writable ? 'Accessible en lecture et écriture' : 'Accessible', path: p }
+  return { ok: true, message: writable ? tr.folderWritable : tr.folderOk, path: p }
 }
 
 function registerIpc(): void {
   handle('settings:get', publicSettings)
   handle('settings:set', async (s: Settings, password: string | null) => {
-    settings = clean(s, password === null ? settings.nasSecret : encrypt(password))
-    await fs.writeFile(data('settings.json'), JSON.stringify(settings, null, 2))
+    // La langue a son propre réglage : un formulaire ouvert avant son changement ne l'écrase pas.
+    settings = clean({ ...s, language: settings.language }, password === null ? settings.nasSecret : encrypt(password))
+    await writeSettings()
     library.clearCaches()
     clearCoverMisses()
     return publicSettings()
+  })
+  handle('settings:language', async (l: Language) => {
+    settings = clean({ ...settings, language: l }, settings.nasSecret)
+    setLanguage(settings.language)
+    await writeSettings()
   })
   handle('wiim:discover', wiim.discover)
   handle('wiim:probe', wiim.probe)
@@ -180,7 +188,8 @@ else {
     win?.focus()
   })
   void app.whenReady().then(async () => {
-    settings = await readSettings(data('settings.json'))
+    settings = await readSettings(data('settings.json'), app.getLocale())
+    setLanguage(settings.language)
     await initCache(data('metadata.json'))
     void pruneCache(data('audio-cache')).catch(() => {})
     protocol.handle(

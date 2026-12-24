@@ -5,6 +5,7 @@ import { realpath } from 'node:fs'
 import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
+import { tr } from '../shared/i18n'
 import type { WiimCommand, WiimDevice, WiimStatus, WiimTrack } from '../shared/types'
 
 const QUEUE = 'urn:schemas-wiimu-com:service:PlayQueue:1'
@@ -32,24 +33,24 @@ function api(host: string, command: string): Promise<string> {
         let body = ''
         res.setEncoding('utf8')
         res.on('data', (d: string) => (body += d))
-        res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(new Error('Le WiiM a refusé la commande.'))))
+        res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(new Error(tr.errWiimRefused))))
         res.on('error', reject)
       }
     )
     req.on('timeout', () => req.destroy(new Error()))
-    req.on('error', () => reject(new Error('Le WiiM ne répond pas. Vérifiez qu’il est allumé et sur le même réseau.')))
+    req.on('error', () => reject(new Error(tr.errWiimDown)))
   })
 }
 
 export async function probe(host: string): Promise<WiimDevice> {
-  if (!isLanHost(host)) throw new Error('Indiquez l’adresse IP locale du WiiM, par ex. 192.168.1.50.')
+  if (!isLanHost(host)) throw new Error(tr.errWiimAddress)
   let xml: string
   try {
     xml = await (await fetch(`http://${host}:49152/description.xml`, { signal: AbortSignal.timeout(4000) })).text()
   } catch {
-    throw new Error('Aucun WiiM ne répond à cette adresse.')
+    throw new Error(tr.errWiimNone)
   }
-  if (!xml.includes(QUEUE)) throw new Error('Cet appareil n’est pas un WiiM compatible.')
+  if (!xml.includes(QUEUE)) throw new Error(tr.errWiimModel)
   const name = /<friendlyName>([^<]*)/.exec(xml)?.[1] ?? ''
   return { host, name: unescapeXml(name) || 'WiiM' }
 }
@@ -101,7 +102,7 @@ export async function command(host: string, c: WiimCommand, value = 0): Promise<
     pause: 'pause', resume: 'resume', next: 'next', prev: 'prev',
     seek: `seek:${n}`, volume: `vol:${Math.min(100, n)}`, mute: `mute:${n ? 1 : 0}`
   }
-  if (!Object.hasOwn(commands, c)) throw new Error('Commande inconnue.')
+  if (!Object.hasOwn(commands, c)) throw new Error(tr.errCommand)
   await api(host, 'setPlayerCmd:' + commands[c])
 }
 
@@ -117,7 +118,7 @@ export async function shareOf(dir: string): Promise<{ server: string; path: stri
     const found = shareFromMounts(dir, await fs.readFile('/proc/mounts', 'utf8').catch(() => ''))
     if (found) return found
   }
-  throw new Error('Le dossier de musique n’est pas sur un partage réseau : le WiiM ne peut pas y accéder.')
+  throw new Error(tr.errNotShare)
 }
 
 export function shareFromMounts(dir: string, mounts: string): { server: string; path: string } | null {
@@ -178,21 +179,21 @@ async function soap(host: string, action: string, body: string): Promise<void> {
     })
     await res.text()
   } catch {
-    throw new Error('Le WiiM ne répond pas. Vérifiez qu’il est allumé et sur le même réseau.')
+    throw new Error(tr.errWiimDown)
   }
-  if (!res.ok) throw new Error(`Le WiiM a refusé la liste de lecture (code ${res.status}).`)
+  if (!res.ok) throw new Error(tr.errQueue(res.status))
 }
 
 export async function play(
   host: string, musicDir: string, account: NasAccount, name: string, tracks: WiimTrack[], index: number, position: number
 ): Promise<void> {
-  if (!tracks.length) throw new Error('Aucun morceau à envoyer.')
-  if (!account.user || !account.password) throw new Error('Renseignez le compte NAS du WiiM dans les paramètres.')
+  if (!tracks.length) throw new Error(tr.nothingToSend)
+  if (!account.user || !account.password) throw new Error(tr.errNasAccount)
   const start = Math.min(Math.max(0, Math.trunc(index) || 0), tracks.length - 1)
   const share = await shareOf(musicDir)
   // Adresse IP : le WiiM ne sait pas toujours résoudre le nom du NAS.
   const address = await dns.lookup(share.server, { family: 4 }).then((r) => r.address, () => {
-    throw new Error(`Adresse du NAS « ${share.server} » introuvable.`)
+    throw new Error(tr.errNasAddress(share.server))
   })
   const list = tracks.map((t) => ({
     ...t,
@@ -213,5 +214,5 @@ export async function play(
     }
     last = s.position
   }
-  throw new Error('Le WiiM n’a pas pu lire le morceau. Vérifiez le compte NAS dans les paramètres.')
+  throw new Error(tr.errWiimPlay)
 }

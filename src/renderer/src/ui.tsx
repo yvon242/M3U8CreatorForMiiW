@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { tr } from '../../shared/i18n'
 
 const PATHS = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
@@ -99,7 +100,7 @@ export function AskDialog({ ask }: { ask: Ask }) {
       }}>
         {ask.text && <p>{ask.text}</p>}
         {ask.input !== undefined && (
-          <input className="field" autoFocus value={value} aria-label="Nom" onFocus={(e) => e.target.select()}
+          <input className="field" autoFocus value={value} aria-label={tr.name} onFocus={(e) => e.target.select()}
             onChange={(e) => {
               setValue(e.target.value)
               setError(null)
@@ -107,7 +108,7 @@ export function AskDialog({ ask }: { ask: Ask }) {
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn" onClick={() => ask.resolve(null)}>Annuler</button>
+          <button type="button" className="btn" onClick={() => ask.resolve(null)}>{tr.cancel}</button>
           {[...ask.actions].reverse().map((a) => (
             <button key={a.id} type={a === ask.actions[0] ? 'submit' : 'button'} className={'btn ' + (a.kind ?? '')}
               onClick={a === ask.actions[0] ? undefined : () => submit(a.id)}>{a.label}</button>

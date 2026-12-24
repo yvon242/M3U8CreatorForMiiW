@@ -1,4 +1,5 @@
 import { useEffect, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { tr } from '../../shared/i18n'
 import type { Entry, Listing } from '../../shared/types'
 import { Cover, Icon } from './ui'
 
@@ -40,15 +41,15 @@ export function Library({ root, ...c }: Common & { root: string }) {
     <>
       <div className="search">
         <Icon name="search" size={16} />
-        <input value={query} placeholder="Rechercher un titre, un artiste…" aria-label="Rechercher dans la bibliothèque"
+        <input value={query} placeholder={tr.searchPlaceholder} aria-label={tr.searchLabel}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
-        {query && <button className="icon-btn" aria-label="Effacer la recherche" onClick={() => setQuery('')}><Icon name="close" size={14} /></button>}
+        {query && <button className="icon-btn" aria-label={tr.clearSearch} onClick={() => setQuery('')}><Icon name="close" size={14} /></button>}
       </div>
-      <div className="tree scroll" role="tree" aria-label="Bibliothèque" onKeyDown={navigate}>
+      <div className="tree scroll" role="tree" aria-label={tr.library} onKeyDown={navigate}>
         {q.length >= 2 ? (
           error ? <p className="hint error">{error}</p>
-            : !results ? <p className="hint">Recherche… La première parcourt toute la bibliothèque.</p>
-              : !results.length ? <p className="hint">Aucun fichier ne correspond à « {q} ».</p>
+            : !results ? <p className="hint">{tr.searching}</p>
+              : !results.length ? <p className="hint">{tr.noMatch(q)}</p>
                 : results.map((f) => (
                   <FileRow key={f.path} file={f} depth={0} {...c} siblings={[f.path]}
                     detail={f.path.slice(root.length).split(/[\\/]/).filter(Boolean).slice(0, -1).join(' › ')} />
@@ -73,15 +74,15 @@ function Children({ dir, depth, ...c }: Common & { dir: string; depth: number })
     }
   }, [dir, attempt])
   const pad = { paddingLeft: 14 + depth * 18 }
-  if (state === null) return <p className="hint" style={pad}>Chargement…</p>
+  if (state === null) return <p className="hint" style={pad}>{tr.loading}</p>
   if (typeof state === 'string') {
     return (
       <div className="hint error" style={pad}>
-        {state} <button className="link" onClick={() => setAttempt(attempt + 1)}>Réessayer</button>
+        {state} <button className="link" onClick={() => setAttempt(attempt + 1)}>{tr.retry}</button>
       </div>
     )
   }
-  if (!state.dirs.length && !state.files.length) return <p className="hint" style={pad}>Aucun morceau ici.</p>
+  if (!state.dirs.length && !state.files.length) return <p className="hint" style={pad}>{tr.emptyFolder}</p>
   const siblings = state.files.map((f) => f.path)
   return (
     <>
@@ -113,7 +114,7 @@ function DirRow({ dir, depth, ...c }: Common & { dir: Entry; depth: number }) {
         <span className={'chevron' + (open ? ' open' : '')}><Icon name="chevron" size={14} /></span>
         <Cover path={dir.path} version={c.version} fallback="folder" />
         <span className="node-text"><span className="node-name">{dir.name}</span></span>
-        <AddButton label={`Ajouter le dossier ${dir.name}`} onClick={() => c.onAdd({ path: dir.path, kind: 'dir' })} />
+        <AddButton label={tr.addFolder(dir.name)} onClick={() => c.onAdd({ path: dir.path, kind: 'dir' })} />
       </div>
       {open && <Children dir={dir.path} depth={depth + 1} {...c} />}
     </>
@@ -126,7 +127,7 @@ function FileRow({ file, depth, siblings, detail, ...c }: Common & {
   const play = (): void => c.onPlay(file.path, siblings)
   return (
     <div className={'node file' + (c.playing === file.path ? ' playing' : '')} role="treeitem" aria-level={depth + 1}
-      tabIndex={0} title={`${file.name}\nDouble-clic pour écouter`} style={{ paddingLeft: 26 + depth * 18 }}
+      tabIndex={0} title={`${file.name}\n${tr.doubleClickHint}`} style={{ paddingLeft: 26 + depth * 18 }}
       draggable onDragStart={drag({ path: file.path, kind: 'file' })} onDoubleClick={play}
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && play()}>
       <Icon name="note" size={15} />
@@ -134,14 +135,14 @@ function FileRow({ file, depth, siblings, detail, ...c }: Common & {
         <span className="node-name">{file.name.replace(/\.[^.]+$/, '')}</span>
         {detail && <span className="node-detail">{detail}</span>}
       </span>
-      <AddButton label={`Ajouter ${file.name}`} onClick={() => c.onAdd({ path: file.path, kind: 'file' })} />
+      <AddButton label={tr.addFile(file.name)} onClick={() => c.onAdd({ path: file.path, kind: 'file' })} />
     </div>
   )
 }
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button className="icon-btn add" aria-label={label} title="Ajouter à la playlist"
+    <button className="icon-btn add" aria-label={label} title={tr.addToPlaylist}
       onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()

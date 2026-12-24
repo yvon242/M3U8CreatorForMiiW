@@ -1,3 +1,5 @@
+import { tr } from './i18n'
+
 /** Déplace les éléments `ids` avant la position `index` (exprimée dans la liste d'origine). */
 export function moveItems<T extends { id: string }>(items: T[], ids: Set<string>, index: number): T[] {
   const moved = items.filter((i) => ids.has(i.id))
@@ -22,10 +24,10 @@ export function fold(s: string): string {
 /** Renvoie un message d'erreur si le nom ne convient pas à un fichier sur partage SMB. */
 export function invalidName(name: string): string | null {
   const n = name.trim()
-  if (!n) return 'Donnez un nom à la playlist.'
-  if (/[<>:"/\\|?*\u0000-\u001f]/.test(n)) return 'Le nom ne peut pas contenir < > : " / \\ | ? *'
-  if (/^\.|\.$/.test(n)) return 'Le nom ne peut pas commencer ou finir par un point.'
-  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) return 'Ce nom est réservé par Windows.'
-  if (n.length > 120) return 'Le nom est trop long.'
+  if (!n) return tr.nameRequired
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(n)) return tr.nameChars
+  if (/^\.|\.$/.test(n)) return tr.nameDot
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) return tr.nameReserved
+  if (n.length > 120) return tr.nameLong
   return null
 }
