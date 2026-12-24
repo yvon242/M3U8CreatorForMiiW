@@ -11,6 +11,7 @@ import * as playlists from './playlists'
 import { clean, readSettings, type Stored } from './settings'
 import { pruneCache } from './transcode'
 import * as wiim from './wiim'
+import icon from '../../build/icon.png?asset'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
@@ -152,6 +153,7 @@ function createWindow(): void {
     minHeight: 560,
     show: false,
     backgroundColor: '#0d1417',
+    icon,
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#dfe8e6', height: 44 },
     webPreferences: { preload: path.join(import.meta.dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true }
