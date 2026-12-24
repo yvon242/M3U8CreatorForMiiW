@@ -81,3 +81,9 @@ If Vitest reports "failed to find the runner" on Windows, your terminal is proba
 ## Third-party software
 
 The installer bundles [FFmpeg](https://ffmpeg.org) through [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static), which is distributed under the GPL-3.0-or-later license.
+
+## License
+
+Copyright (C) 2026 yvon242
+
+M3U8 Creator is free software, released under the [GNU General Public License, version 3](LICENSE). It comes with no warranty.
