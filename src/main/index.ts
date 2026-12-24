@@ -1,22 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
-import type { FolderCheck, PlaylistEntry, Settings, TrackMeta } from '../shared/types'
+import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage } from 'electron'
+import type { FolderCheck, PlaylistEntry, Settings, TrackMeta, WiimCommand, WiimTrack } from '../shared/types'
 import { describeError, isInside, normalizeFolder } from './fsutil'
 import * as library from './library'
 import { clearCoverMisses, mediaHandler } from './media'
 import { flushCache, getMeta, initCache } from './metadata'
 import * as playlists from './playlists'
-import { clean, readSettings } from './settings'
+import { clean, readSettings, type Stored } from './settings'
 import { pruneCache } from './transcode'
+import * as wiim from './wiim'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ])
 
 let win: BrowserWindow | null = null
-let settings: Settings = clean({})
+let settings: Stored = clean({})
 let dirty = false
 
 const data = (...p: string[]): string => path.join(app.getPath('userData'), ...p)
@@ -44,6 +45,28 @@ function inPlaylists(p: string): string {
   return p
 }
 
+function publicSettings(): Settings {
+  const { nasSecret, ...rest } = settings
+  return { ...rest, hasNasPassword: !!nasSecret }
+}
+function encrypt(password: string): string {
+  if (!password) return ''
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Le système ne permet pas de chiffrer le mot de passe.')
+  return safeStorage.encryptString(password).toString('base64')
+}
+function nasAccount(): wiim.NasAccount {
+  if (!settings.nasSecret) return { user: settings.nasUser, password: '' }
+  try {
+    return { user: settings.nasUser, password: safeStorage.decryptString(Buffer.from(settings.nasSecret, 'base64')) }
+  } catch {
+    throw new Error('Le mot de passe NAS enregistré est illisible : saisissez-le à nouveau dans les paramètres.')
+  }
+}
+function wiimHost(): string {
+  if (!settings.wiim || !wiim.isLanHost(settings.wiim.host)) throw new Error('Configurez votre WiiM dans les paramètres.')
+  return settings.wiim.host
+}
+
 async function checkFolder(input: string, writable: boolean): Promise<FolderCheck> {
   const p = normalizeFolder(input)
   const fail = (message: string): FolderCheck => ({ ok: false, message, path: p })
@@ -68,13 +91,21 @@ async function checkFolder(input: string, writable: boolean): Promise<FolderChec
 }
 
 function registerIpc(): void {
-  handle('settings:get', () => settings)
-  handle('settings:set', async (s: Settings) => {
-    settings = clean(s)
+  handle('settings:get', publicSettings)
+  handle('settings:set', async (s: Settings, password: string | null) => {
+    settings = clean(s, password === null ? settings.nasSecret : encrypt(password))
     await fs.writeFile(data('settings.json'), JSON.stringify(settings, null, 2))
     library.clearCaches()
     clearCoverMisses()
-    return settings
+    return publicSettings()
+  })
+  handle('wiim:discover', wiim.discover)
+  handle('wiim:probe', wiim.probe)
+  handle('wiim:status', () => wiim.status(wiimHost()))
+  handle('wiim:command', (c: WiimCommand, value?: number) => wiim.command(wiimHost(), c, value))
+  handle('wiim:play', (name: string, tracks: WiimTrack[], index: number, position: number) => {
+    for (const t of tracks) inMusic(t.path)
+    return wiim.play(wiimHost(), settings.musicDir, nasAccount(), name, tracks, index, position)
   })
   handle('folder:choose', async (current: string) => {
     const r = await dialog.showOpenDialog(win!, {

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Entry, PlaylistEntry, Settings, TrackMeta } from '../../shared/types'
+import type { Entry, PlaylistEntry, Settings, TrackMeta, WiimStatus } from '../../shared/types'
 import { formatTime, invalidName, moveItems } from '../../shared/util'
 import { Library, type Source } from './Library'
-import { Player, type NowPlaying } from './Player'
+import { Player, type NowPlaying, type PlayerControl } from './Player'
 import { display, PlaylistView, type Item } from './Playlist'
 import { SettingsDialog } from './Settings'
 import { AskDialog, coverUrl, Icon, type Ask } from './ui'
@@ -25,6 +25,13 @@ interface Playing {
   token: number
 }
 
+/** Ce qui a été envoyé au WiiM, pour y retrouver le morceau qu'il annonce. */
+interface Sent {
+  doc: number | null
+  queue: { id: string | null; path: string; title: string }[]
+  index: number
+}
+
 let counter = 0
 const uid = (): string => `t${++counter}`
 const blank = (): Doc => ({ key: ++counter, path: null, name: 'Nouvelle playlist', items: [], past: [], dirty: false })
@@ -44,6 +51,10 @@ export function App() {
   const [toast, setToast] = useState<{ text: string; bad: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [side, setSide] = useState(() => Number(localStorage.getItem('side')) || 360)
+  const [output, setOutput] = useState<'pc' | 'wiim'>('pc')
+  const [remote, setRemote] = useState<WiimStatus | null>(null)
+  const [sent, setSent] = useState<Sent | null>(null)
+  const localTime = useRef(0)
   const menu = useRef<HTMLDivElement>(null)
   const docRef = useRef(doc)
   docRef.current = doc
@@ -226,14 +237,75 @@ export function App() {
   }
 
   // Lecture
+  const poll = useCallback(() => window.api.wiimStatus().then(setRemote, () => setRemote(null)), [])
+  useEffect(() => {
+    if (output !== 'wiim') return
+    let timer: ReturnType<typeof setTimeout>
+    let live = true
+    const loop = (): void => {
+      void poll().then(() => {
+        if (live) timer = setTimeout(loop, 1000)
+      })
+    }
+    loop()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [output, poll])
+
+  const send = async (name: string, docKey: number | null, queue: { id: string | null; path: string }[], index: number, position = 0): Promise<void> => {
+    const target = settings?.wiim?.name
+    if (!target) return setShowSettings(true)
+    if (!queue.length) return notify('Aucun morceau à envoyer.', true)
+    setBusy(true)
+    try {
+      const unknown = [...new Set(queue.flatMap((q) => (meta[q.path] ? [] : [q.path])))]
+      const all = unknown.length ? { ...meta, ...(await window.api.metadata(unknown)) } : meta
+      setMeta(all)
+      const tracks = queue.map((q) => {
+        const m = all[q.path]
+        return { path: q.path, title: m?.title ?? q.path.split(/[\\/]/).pop()!, artist: m?.artist ?? '', album: m?.album ?? '' }
+      })
+      setOutput('wiim')
+      setSent({ doc: docKey, queue: queue.map((q, i) => ({ ...q, title: tracks[i]!.title })), index })
+      notify(`Envoi à ${target}…`)
+      await window.api.wiimPlay(name, tracks, index, position)
+      notify(queue.length > 1 ? `${queue.length} morceaux envoyés à ${target}. Vous pouvez éteindre le PC.` : `Morceau envoyé à ${target}.`)
+      void poll()
+    } catch (e) {
+      notify(message(e), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const control: PlayerControl = (c, value) =>
+    void window.api.wiimCommand(c, value).then(() => setTimeout(() => void poll(), 300), (e) => notify(message(e), true))
+
+  // Le WiiM n'indique que le titre : on le cherche à partir du dernier morceau reconnu.
+  let heard = -1
+  if (sent && remote?.title) {
+    for (let i = 0; i < sent.queue.length && heard < 0; i++) {
+      const at = (sent.index + i) % sent.queue.length
+      if (sent.queue[at]!.title === remote.title) heard = at
+    }
+  }
+  useEffect(() => {
+    if (heard >= 0) setSent((s) => (s && s.index !== heard ? { ...s, index: heard } : s))
+  }, [heard])
+
   const playItem = (id: string): void => {
     const queue = playable(doc.items)
     const index = queue.findIndex((q) => q.id === id)
     if (index < 0) return notify('Ce morceau ne peut pas être lu ici.', true)
+    if (output === 'wiim') return void send(doc.name, doc.key, queue, index)
     setNow({ doc: doc.key, id, path: queue[index]!.path, queue, index, token: ++counter })
   }
-  const playFile = (path: string, siblings: string[]): void =>
+  const playFile = (path: string, siblings: string[]): void => {
+    const name = path.split(/[\\/]/).at(-2) || 'M3U8 Creator'
+    if (output === 'wiim') return void send(name, null, siblings.map((p) => ({ id: null, path: p })), siblings.indexOf(path))
     setNow({ doc: null, id: null, path, queue: siblings.map((p) => ({ id: null, path: p })), index: siblings.indexOf(path), token: ++counter })
+  }
   const step = (by: number): void =>
     setNow((n) => {
       const t = n?.queue[n.index + by]
@@ -282,12 +354,16 @@ export function App() {
     path: now.path, token: now.token, artist: nm?.artist ?? '', duration: nm?.duration ?? null,
     title: nm?.title ?? now.path.split(/[\\/]/).pop()!
   }
+  const onWiim = output === 'wiim'
+  const item = onWiim ? (heard >= 0 ? sent!.queue[heard]! : null) : now
+  const shownPath = item?.path ?? null
+  const shownDoc = onWiim ? sent?.doc : now?.doc
   const total = doc.items.reduce((t, i) => t + (display(i, meta).duration ?? 0), 0)
   const count = doc.items.length
 
   return (
     <div className="app" style={{ gridTemplateColumns: `${side}px 8px minmax(0, 1fr)` }}>
-      <Backdrop src={now ? coverUrl(now.path, 160, version) : null} />
+      <Backdrop src={shownPath ? coverUrl(shownPath, 160, version) : null} />
       <header className="titlebar">M3U8 Creator</header>
 
       <aside className="glass panel" aria-label="Bibliothèque">
@@ -301,7 +377,7 @@ export function App() {
           <button className="icon-btn" aria-label="Paramètres" title="Paramètres" onClick={() => setShowSettings(true)}><Icon name="settings" /></button>
         </div>
         {settings.musicDir && (
-          <Library root={settings.musicDir} version={version} playing={now?.path ?? null} onAdd={(s) => void addSource(s)} onPlay={playFile} />
+          <Library root={settings.musicDir} version={version} playing={shownPath} onAdd={(s) => void addSource(s)} onPlay={playFile} />
         )}
       </aside>
 
@@ -338,12 +414,17 @@ export function App() {
           </div>
         </div>
         <PlaylistView key={doc.key} items={doc.items} meta={meta} version={version} selected={selected} onSelect={setSelected}
-          playingId={now?.doc === doc.key ? now.id : null} onPlay={playItem} onRemove={remove}
+          playingId={item && shownDoc === doc.key ? item.id : null} onPlay={playItem} onRemove={remove}
           onMove={(ids, i) => edit((items) => moveItems(items, ids, i))} onDropSource={(s, i) => void addSource(s, i)} />
       </main>
 
       <Player now={playing} version={version} hasNext={!!now && now.index + 1 < now.queue.length}
         onNext={() => step(1)} onPrev={() => step(-1)} onError={(m) => notify(m, true)}
+        output={output} remote={remote} remotePath={onWiim ? shownPath : null} wiimName={settings.wiim?.name ?? null}
+        busy={busy} listName={doc.name} canSendList={playable(doc.items).length > 0} localTime={localTime} control={control}
+        onOutput={(o) => (o === 'wiim' && !settings.wiim ? setShowSettings(true) : setOutput(o))}
+        onSendTrack={() => now && void send(playing!.title, now.doc, [{ id: now.id, path: now.path }], 0, localTime.current)}
+        onSendList={() => void send(doc.name, doc.key, playable(doc.items), 0)}
         onStart={() => {
           const first = playable(doc.items)[0]
           if (first) playItem(first.id)
@@ -353,8 +434,10 @@ export function App() {
       {ask && <AskDialog key={ask.title} ask={ask} />}
       {showSettings && (
         <SettingsDialog initial={settings} onClose={settings.musicDir && settings.playlistsDir ? () => setShowSettings(false) : undefined}
-          onSave={async (s) => {
-            setSettings(await window.api.setSettings(s))
+          onSave={async (s, password) => {
+            const next = await window.api.setSettings(s, password)
+            setSettings(next)
+            if (!next.wiim) setOutput('pc')
             setVersion((v) => v + 1)
             setShowSettings(false)
             void reloadLists()

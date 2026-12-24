@@ -37,6 +37,10 @@ UTF-8 et chemins relatifs (`../Musique/Album/01.flac`) par défaut : format vali
 
 L'application n'écrit que dans le dossier des playlists. Les formats que Chromium ne lit pas (ALAC, AIFF, WMA, DSD…) sont convertis en FLAC dans un cache local limité à 2 Go, nettoyé au démarrage.
 
-## Prévu pour la v2
+## Lecture sur le WiiM
 
-Envoi de la lecture vers le WiiM.
+Dans les paramètres : adresse IP du WiiM (bouton « Rechercher ») et compte NAS qu'il utilisera. En bas à droite du lecteur, le menu « Ce PC » permet de choisir l'appareil piloté, d'envoyer le morceau en cours ou toute la playlist. Le WiiM lit ensuite les fichiers directement sur le NAS : le PC peut être éteint.
+
+- **Sécurité** : le WiiM laisse l'identifiant du NAS lisible sur le réseau local. Utiliser un compte en lecture seule, limité au partage de musique, jamais « admin ». Sur le PC, le mot de passe est chiffré par le système.
+- La file envoyée est une copie : après une modification de la playlist, il faut la renvoyer.
+- Les morceaux introuvables et les flux radio ne sont pas envoyés.

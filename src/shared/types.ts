@@ -4,6 +4,35 @@ export interface Settings {
   musicDir: string
   playlistsDir: string
   pathStyle: PathStyle
+  wiim: WiimDevice | null
+  /** Compte NAS transmis au WiiM pour qu'il lise les fichiers lui-même. */
+  nasUser: string
+  /** Le mot de passe lui-même n'est jamais renvoyé à l'interface. */
+  hasNasPassword: boolean
+}
+
+export interface WiimDevice {
+  host: string
+  name: string
+}
+
+export interface WiimTrack {
+  path: string
+  title: string
+  artist: string
+  album: string
+}
+
+export type WiimCommand = 'pause' | 'resume' | 'next' | 'prev' | 'seek' | 'volume' | 'mute'
+
+export interface WiimStatus {
+  state: 'play' | 'pause' | 'loading' | 'stop'
+  position: number
+  duration: number | null
+  volume: number
+  muted: boolean
+  title: string
+  artist: string
 }
 
 export interface Entry {
@@ -46,7 +75,14 @@ export interface FolderCheck {
 export interface Api {
   platform: string
   getSettings(): Promise<Settings>
-  setSettings(s: Settings): Promise<Settings>
+  /** `nasPassword` null conserve le mot de passe enregistré. */
+  setSettings(s: Settings, nasPassword: string | null): Promise<Settings>
+  wiimDiscover(): Promise<WiimDevice[]>
+  wiimProbe(host: string): Promise<WiimDevice>
+  wiimStatus(): Promise<WiimStatus>
+  wiimCommand(c: WiimCommand, value?: number): Promise<void>
+  /** Remplace la file du WiiM et lance la lecture ; se termine quand le son a démarré. */
+  wiimPlay(name: string, tracks: WiimTrack[], index: number, position: number): Promise<void>
   chooseFolder(current: string): Promise<string | null>
   checkFolder(path: string, writable: boolean): Promise<FolderCheck>
   listDir(path: string): Promise<Listing>
