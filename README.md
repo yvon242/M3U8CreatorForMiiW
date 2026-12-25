@@ -6,6 +6,8 @@ A desktop app for creating and editing M3U8 playlists stored on a NAS (SMB), mad
 
 The user interface is available in English and French. It follows your system language on first launch, and you can change it in the settings.
 
+> This is an independent project, not affiliated with or endorsed by WiiM. WiiM is a trademark of its respective owner.
+
 ## Features
 
 - Browse the music folders on your NAS, with `cover.*` or `folder.*` images shown in place of folder icons
