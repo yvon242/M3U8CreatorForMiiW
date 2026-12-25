@@ -1,6 +1,6 @@
 <img src="build/icon.svg" width="96" alt="">
 
-# M3U8 Creator For MiiW
+# M3U8 Creator for WiiM
 
 A desktop app for creating and editing M3U8 playlists stored on a NAS (SMB), made for WiiM streamers. It can also send a track or a whole playlist to the WiiM, which then plays straight from the NAS, even with the PC turned off.
 
@@ -17,7 +17,7 @@ The user interface is available in English and French. It follows your system la
 
 ## Install
 
-Download the Windows installer from the [latest release](https://github.com/yvon242/M3U8CreatorForMiiW/releases/latest). It is not code-signed, so Windows SmartScreen may show a warning.
+Download the Windows installer from the [latest release](https://github.com/yvon242/M3U8CreatorForWiiM/releases/latest). It is not code-signed, so Windows SmartScreen may show a warning.
 
 There is no Linux package yet. The code is written to support Linux, but this has not been tested; see [Development](#development) to build it yourself.
 
@@ -86,4 +86,4 @@ The installer bundles [FFmpeg](https://ffmpeg.org) through [ffmpeg-static](https
 
 Copyright (C) 2026 yvon242
 
-M3U8 Creator For MiiW is free software, released under the [GNU General Public License, version 3](LICENSE). It comes with no warranty.
+M3U8 Creator for WiiM is free software, released under the [GNU General Public License, version 3](LICENSE). It comes with no warranty.

@@ -7,7 +7,7 @@ const MIN_MS = 1400
 /** Au-delà, on affiche l'application quoi qu'il arrive. */
 const MAX_MS = 8000
 
-const page = (): string => `<!doctype html><meta charset="utf-8"><title>M3U8 Creator For MiiW</title><style>
+const page = (): string => `<!doctype html><meta charset="utf-8"><title>M3U8 Creator for WiiM</title><style>
 html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; user-select: none; cursor: default; }
 body { display: grid; place-items: center; font: 14px 'Segoe UI Variable Text', 'Segoe UI', Inter, Cantarell, sans-serif; color: #eef4f2; }
 main { box-sizing: border-box; width: 380px; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 28px;
@@ -28,14 +28,14 @@ i::after { content: ''; position: absolute; inset: 0 60% 0 0; border-radius: 3px
 @keyframes play { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes load { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { * , *::after { animation: none !important; } }
-</style><main role="status" aria-label="${tr.loading}">${logo}<h1>M3U8 Creator For MiiW</h1><p>${app.getVersion()}</p><i></i></main>`
+</style><main role="status" aria-label="${tr.loading}">${logo}<h1>M3U8 Creator for WiiM</h1><p>${app.getVersion()}</p><i></i></main>`
 
 /** Affiche l'écran de démarrage, puis `win` dès que son contenu est prêt. */
 export function showSplash(): (win: BrowserWindow) => void {
   const splash = new BrowserWindow({
     width: 440, height: 360, center: true, show: false, frame: false, transparent: true, hasShadow: false,
     resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true,
-    title: 'M3U8 Creator For MiiW', webPreferences: { sandbox: true, contextIsolation: true, javascript: false }
+    title: 'M3U8 Creator for WiiM', webPreferences: { sandbox: true, contextIsolation: true, javascript: false }
   })
   const minimum = new Promise<void>((done) => {
     splash.once('ready-to-show', () => {
