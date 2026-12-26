@@ -7,7 +7,7 @@ import { isInside } from '../src/main/fsutil'
 import * as library from '../src/main/library'
 import { decode, parse, serialize, toPlaylistPath } from '../src/main/m3u'
 import * as playlists from '../src/main/playlists'
-import { formatTime, invalidName, moveItems } from '../src/shared/util'
+import { formatTime, freeName, invalidName, moveItems } from '../src/shared/util'
 
 let root = ''
 let music = ''
@@ -101,6 +101,8 @@ it('utilitaires', () => {
   expect(ids(moveItems(l, new Set(['a']), 3))).toBe('bcad')
   expect(ids(moveItems(l, new Set(['b', 'd']), 0))).toBe('bdac')
   expect([formatTime(59.7), formatTime(3661), formatTime(null)]).toEqual(['1:00', '1:01:01', '–:––'])
+  expect(freeName('New List', ['Jazz'])).toBe('New List')
+  expect(freeName('New List', ['new list', 'New List 2'])).toBe('New List 3')
   expect(invalidName('a/b')).toBeTruthy()
   expect(invalidName('Été 2026')).toBeNull()
 })

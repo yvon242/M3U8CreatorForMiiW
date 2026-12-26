@@ -21,6 +21,14 @@ export function fold(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }
 
+/** `base`, ou « base 2 », « base 3 »… si le nom est déjà pris. */
+export function freeName(base: string, taken: string[]): string {
+  const used = new Set(taken.map((n) => n.toLowerCase()))
+  let name = base
+  for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`
+  return name
+}
+
 /** Renvoie un message d'erreur si le nom ne convient pas à un fichier sur partage SMB. */
 export function invalidName(name: string): string | null {
   const n = name.trim()

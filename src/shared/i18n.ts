@@ -27,6 +27,7 @@ const fr = {
   renameTitle: 'Renommer la playlist', deleteTitle: (n: string) => `Supprimer « ${n} » ?`,
   deleteText: 'Le fichier sera effacé du NAS, sans passer par une corbeille. Vos morceaux ne sont pas touchés.',
   listsError: (e: string) => `Playlists : ${e}`,
+  duplicate: 'Dupliquer la playlist', duplicated: (a: string, b: string) => `« ${a} » dupliquée sous le nom « ${b} »`,
   importQueue: 'Récupérer la liste en cours sur le WiiM', importedName: 'File du WiiM',
   imported: (n: number) => `${n} morceau${n > 1 ? 'x' : ''} récupéré${s(n)} depuis le WiiM`,
   importedSome: (n: number, k: number) =>
@@ -103,6 +104,7 @@ const en: typeof fr = {
   renameTitle: 'Rename playlist', deleteTitle: (n) => `Delete “${n}”?`,
   deleteText: 'The file will be deleted from the NAS without going to a recycle bin. Your music files are not affected.',
   listsError: (e) => `Playlists: ${e}`,
+  duplicate: 'Duplicate playlist', duplicated: (a, b) => `“${a}” duplicated as “${b}”`,
   importQueue: 'Get the current list from the WiiM', importedName: 'WiiM queue',
   imported: (n) => `${n} track${n === 1 ? '' : 's'} imported from the WiiM`,
   importedSome: (n, k) => `${n} track${n === 1 ? '' : 's'} imported, ${k} skipped because ${k === 1 ? "it isn't" : "they aren't"} in your music folder.`,

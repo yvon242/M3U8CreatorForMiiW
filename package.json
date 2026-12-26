@@ -1,7 +1,7 @@
 {
   "name": "m3u8-creator-for-wiim",
   "productName": "M3U8 Creator for WiiM",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Éditeur de playlists M3U8 pour lecteur WiiM, sur partage SMB",
   "private": true,
   "type": "module",

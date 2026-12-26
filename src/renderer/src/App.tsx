@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { setLanguage, tr, type Language } from '../../shared/i18n'
 import type { Entry, PlaylistEntry, Settings, TrackMeta, WiimQueue, WiimStatus } from '../../shared/types'
-import { formatTime, invalidName, moveItems } from '../../shared/util'
+import { formatTime, freeName, invalidName, moveItems } from '../../shared/util'
 import { Library, type Source } from './Library'
 import { Player, type NowPlaying, type PlayerControl } from './Player'
 import { display, PlaylistView, type Item } from './Playlist'
@@ -33,6 +33,9 @@ interface Sent {
   queue: { id: string | null; path: string; title: string }[]
   index: number
 }
+
+/** Nom donné aux copies, identique dans toutes les langues. */
+const COPY_NAME = 'New List'
 
 let counter = 0
 const uid = (): string => `t${++counter}`
@@ -247,6 +250,13 @@ export function App() {
     const n = queue.tracks.length
     notify(queue.skipped ? tr.importedSome(n, queue.skipped) : tr.imported(n), queue.skipped > 0)
   }
+  const duplicate = async (): Promise<void> => {
+    const { items } = docRef.current // la copie reprend ce qui est affiché, modifications comprises
+    if (!(await guard())) return
+    const name = freeName(COPY_NAME, [...lists.map((l) => l.name), docRef.current.name])
+    notify(tr.duplicated(docRef.current.name || tr.newPlaylist, name))
+    show({ key: ++counter, path: null, name, items: items.map((i) => ({ ...i, id: uid() })), past: [], dirty: true })
+  }
   const rename = async (): Promise<void> => {
     const r = await question({
       title: tr.renameTitle, input: docName, validate: invalidName,
@@ -444,6 +454,7 @@ export function App() {
           <button className="icon-btn" aria-label={tr.importQueue} title={tr.importQueue} disabled={busy} onClick={() => void importQueue()}><Icon name="download" /></button>
           <button className="icon-btn" aria-label={tr.undoLast} title={tr.undoHint} disabled={!doc.past.length} onClick={undo}><Icon name="undo" /></button>
           <button className="icon-btn" aria-label={tr.rename} title={tr.rename} onClick={() => void rename()}><Icon name="pencil" /></button>
+          <button className="icon-btn" aria-label={tr.duplicate} title={tr.duplicate} disabled={busy || !count} onClick={() => void duplicate()}><Icon name="copy" /></button>
           <button className="icon-btn" aria-label={tr.deletePlaylist} title={tr.remove} disabled={!doc.path} onClick={() => void destroy()}><Icon name="trash" /></button>
           <button className="btn primary" title="Ctrl+S" disabled={busy || (!doc.dirty && !!doc.path)} onClick={() => void save()}>{tr.save}</button>
         </div>
