@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { setLanguage, tr, type Language } from '../../shared/i18n'
-import type { Entry, PlaylistEntry, Settings, TrackMeta, WiimStatus } from '../../shared/types'
+import type { Entry, PlaylistEntry, Settings, TrackMeta, WiimQueue, WiimStatus } from '../../shared/types'
 import { formatTime, invalidName, moveItems } from '../../shared/util'
 import { Library, type Source } from './Library'
 import { Player, type NowPlaying, type PlayerControl } from './Player'
@@ -95,6 +95,20 @@ export function App() {
       else setShowSettings(true)
     })
   }, [])
+
+  // L'appareil se renomme dans WiiM Home : on relit son nom au démarrage et au retour sur la fenêtre.
+  const wiimHost = settings?.wiim?.host
+  useEffect(() => {
+    if (!wiimHost) return
+    const refresh = (): void => {
+      window.api.wiimRefresh().then((w) => {
+        if (w) setSettings((s) => (s?.wiim?.host === w.host && s.wiim.name !== w.name ? { ...s, wiim: w } : s))
+      }, () => {})
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [wiimHost])
 
   // Balises et durées : chargées par petits lots, pour remplir la liste progressivement.
   const asked = useRef(new Set<string>())
@@ -213,6 +227,25 @@ export function App() {
   const create = async (): Promise<void> => {
     menu.current?.hidePopover()
     if (await guard()) show(blank())
+  }
+  const importQueue = async (): Promise<void> => {
+    if (!settings?.wiim) return setShowSettings(true)
+    setBusy(true)
+    let queue: WiimQueue
+    try {
+      queue = await window.api.wiimQueue()
+    } catch (e) {
+      return notify(message(e), true)
+    } finally {
+      setBusy(false)
+    }
+    if (!(await guard())) return
+    show({
+      key: ++counter, path: null, name: queue.name || tr.importedName, past: [], dirty: true,
+      items: queue.tracks.map((t): Item => ({ id: uid(), path: t.path, raw: null, title: t.title, duration: null, extra: [], status: 'ok' }))
+    })
+    const n = queue.tracks.length
+    notify(queue.skipped ? tr.importedSome(n, queue.skipped) : tr.imported(n), queue.skipped > 0)
   }
   const rename = async (): Promise<void> => {
     const r = await question({
@@ -408,6 +441,7 @@ export function App() {
               {doc.dirty && <em> · {tr.unsaved}</em>}
             </p>
           </div>
+          <button className="icon-btn" aria-label={tr.importQueue} title={tr.importQueue} disabled={busy} onClick={() => void importQueue()}><Icon name="download" /></button>
           <button className="icon-btn" aria-label={tr.undoLast} title={tr.undoHint} disabled={!doc.past.length} onClick={undo}><Icon name="undo" /></button>
           <button className="icon-btn" aria-label={tr.rename} title={tr.rename} onClick={() => void rename()}><Icon name="pencil" /></button>
           <button className="icon-btn" aria-label={tr.deletePlaylist} title={tr.remove} disabled={!doc.path} onClick={() => void destroy()}><Icon name="trash" /></button>

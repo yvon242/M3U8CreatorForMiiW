@@ -26,6 +26,15 @@ export interface WiimTrack {
   album: string
 }
 
+/** File de lecture du WiiM, ramenée aux fichiers de la bibliothèque. */
+export interface WiimQueue {
+  /** Vide si le WiiM ne donne pas de nom exploitable. */
+  name: string
+  tracks: WiimTrack[]
+  /** Morceaux hors du dossier de musique, introuvables ou venant d'un service en ligne. */
+  skipped: number
+}
+
 export type WiimCommand = 'pause' | 'resume' | 'next' | 'prev' | 'seek' | 'volume' | 'mute'
 
 export interface WiimStatus {
@@ -84,8 +93,11 @@ export interface Api {
   setLanguage(l: Language): Promise<void>
   wiimDiscover(): Promise<WiimDevice[]>
   wiimProbe(host: string): Promise<WiimDevice>
+  /** Relit le nom de l'appareil, qui a pu changer dans WiiM Home. */
+  wiimRefresh(): Promise<WiimDevice | null>
   wiimStatus(): Promise<WiimStatus>
   wiimCommand(c: WiimCommand, value?: number): Promise<void>
+  wiimQueue(): Promise<WiimQueue>
   /** Remplace la file du WiiM et lance la lecture ; se termine quand le son a démarré. */
   wiimPlay(name: string, tracks: WiimTrack[], index: number, position: number): Promise<void>
   chooseFolder(current: string): Promise<string | null>

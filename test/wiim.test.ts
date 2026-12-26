@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { clean } from '../src/main/settings'
-import { buildQueue, isLanHost, parseStatus, shareFromMounts, smbUrl } from '../src/main/wiim'
+import { buildQueue, insideShare, isLanHost, parseQueue, parseSmb, parseStatus, shareFromMounts, smbUrl } from '../src/main/wiim'
 
 describe('WiiM', () => {
   it('encode les identifiants et laisse le chemin tel quel', () => {
@@ -32,5 +32,20 @@ describe('WiiM', () => {
   })
   it('relit des réglages de la v1', () => {
     expect(clean({ musicDir: '', playlistsDir: '' })).toMatchObject({ wiim: null, nasUser: '', nasSecret: '' })
+  })
+  it('relit une file telle que nous l’écrivons', () => {
+    const track = { path: '', title: 'Rock <&> "Roll"', artist: "L'Été & Co", album: 'A', url: "smb://u:p%40@h:445/M/a & b's.flac" }
+    const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const page = parseQueue(`<QueueContext>${esc(buildQueue('A & B', [track, track], 0))}</QueueContext>`)
+    const { path: _p, ...expected } = track
+    expect(page).toEqual({ name: 'A & B', total: 2, tracks: [expected, expected] })
+    expect(parseQueue('<x/>').tracks).toEqual([])
+  })
+  it("extrait le chemin sans l'identifiant", () => {
+    expect(parseSmb('smb://admin:s%40x@192.168.1.2:445/Musique/Playlists/../Été/1 @ #2.flac')).toEqual({ host: '192.168.1.2', path: 'Musique/Été/1 @ #2.flac' })
+    expect(parseSmb('smb://nas/M/a.flac')).toEqual({ host: 'nas', path: 'M/a.flac' })
+    expect(parseSmb('https://service/x.flac')).toBeNull()
+    expect(insideShare('musique/A/b.flac', 'Musique')).toBe('A/b.flac')
+    expect(insideShare('Musique2/b.flac', 'Musique')).toBeNull()
   })
 })

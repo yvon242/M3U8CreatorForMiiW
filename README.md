@@ -15,6 +15,7 @@ The user interface is available in English and French. It follows your system la
 - Accent-insensitive search across the library
 - Built-in player, including formats Chromium cannot decode (ALAC, AIFF, WMA, DSD…), converted on the fly with FFmpeg
 - Play on the PC or control the WiiM from the same buttons
+- Turn the list currently on the WiiM into a playlist, when its tracks come from your NAS music folder
 - Your music files are never modified: on the NAS, the app only writes to the playlists folder
 
 ## Install

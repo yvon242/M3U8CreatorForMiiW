@@ -5,8 +5,9 @@ import { realpath } from 'node:fs'
 import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
+import { AUDIO, isInside, limiter } from './fsutil'
 import { tr } from '../shared/i18n'
-import type { WiimCommand, WiimDevice, WiimStatus, WiimTrack } from '../shared/types'
+import type { WiimCommand, WiimDevice, WiimQueue, WiimStatus, WiimTrack } from '../shared/types'
 
 const QUEUE = 'urn:schemas-wiimu-com:service:PlayQueue:1'
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -165,8 +166,18 @@ export function buildQueue(name: string, tracks: (WiimTrack & { url: string })[]
   )
 }
 
-async function soap(host: string, action: string, body: string): Promise<void> {
+/** Refus du WiiM, avec le code UPnP qui en précise la raison. */
+class QueueError extends Error {
+  constructor(status: number, readonly upnp: number) {
+    super(tr.errQueue(status))
+  }
+}
+/** Réponse du WiiM quand la source n'a pas de file locale (Spotify, Bluetooth, entrée…). */
+const NO_QUEUE = 501
+
+async function soap(host: string, action: string, body: string): Promise<string> {
   let res: Response
+  let text: string
   try {
     res = await fetch(`http://${host}:49152/upnp/control/PlayQueue1`, {
       method: 'POST',
@@ -177,11 +188,12 @@ async function soap(host: string, action: string, body: string): Promise<void> {
         `s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${action} xmlns:u="${QUEUE}">${body}` +
         `</u:${action}></s:Body></s:Envelope>`
     })
-    await res.text()
+    text = await res.text()
   } catch {
     throw new Error(tr.errWiimDown)
   }
-  if (!res.ok) throw new Error(tr.errQueue(res.status))
+  if (!res.ok) throw new QueueError(res.status, Number(/<errorCode>(\d+)/.exec(text)?.[1]))
+  return text
 }
 
 export async function play(
@@ -215,4 +227,82 @@ export async function play(
     last = s.position
   }
   throw new Error(tr.errWiimPlay)
+}
+
+export interface QueuePage {
+  name: string
+  total: number
+  tracks: { url: string; title: string; artist: string; album: string }[]
+}
+
+/** Le contenu est échappé une fois dans la réponse, et les métadonnées une fois de plus. */
+export function parseQueue(response: string): QueuePage {
+  const context = unescapeXml(/<QueueContext>([\s\S]*?)<\/QueueContext>/.exec(response)?.[1] ?? '')
+  const field = (xml: string, tag: string): string => unescapeXml(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml)?.[1] ?? '')
+  const tracks = [...context.matchAll(/<Track(\d+)>([\s\S]*?)<\/Track\1>/g)].map((m) => {
+    const meta = field(m[2]!, 'Metadata')
+    return { url: field(m[2]!, 'URL'), title: field(meta, 'dc:title'), artist: field(meta, 'upnp:artist'), album: field(meta, 'upnp:album') }
+  })
+  return { name: field(context, 'ListName'), total: Number(field(context, 'TotalNumber')) || tracks.length, tracks }
+}
+
+/** Sépare serveur et chemin ; l'identifiant contenu dans l'adresse est abandonné ici. */
+export function parseSmb(url: string): { host: string; path: string } | null {
+  const m = /^smb:\/\/(?:[^/]*@)?([^/@:]+)(?::\d+)?\/(.+)$/i.exec(url)
+  return m ? { host: m[1]!, path: path.posix.normalize(m[2]!) } : null
+}
+
+/** Chemin relatif au dossier de musique ; null s'il est ailleurs. SMB ignore la casse. */
+export function insideShare(file: string, share: string): string | null {
+  const root = share.replace(/\/+$/, '') + '/'
+  return file.toLowerCase().startsWith(root.toLowerCase()) ? file.slice(root.length) : null
+}
+
+const isFile = (p: string): Promise<boolean> => fs.stat(p).then((s) => s.isFile(), () => false)
+
+export async function readQueue(host: string, device: string, musicDir: string): Promise<WiimQueue> {
+  const response = await soap(host, 'BrowseQueue', '<QueueName>CurrentQueue</QueueName>').catch((e: unknown) => {
+    if (e instanceof QueueError && e.upnp === NO_QUEUE) return ''
+    throw e
+  })
+  const first = parseQueue(response)
+  const all = [...first.tracks]
+  while (all.length && all.length < first.total) {
+    // Longue liste livrée en partie : la suite se demande par tranches.
+    const next = parseQueue(await soap(host, 'BrowseQueueEx',
+      `<QueueName>CurrentQueue</QueueName><TrackIndex>${all.length + 1}</TrackIndex><TrackNums>100</TrackNums>`)).tracks
+    if (!next.length) break
+    all.push(...next)
+  }
+  if (!all.some((t) => parseSmb(t.url))) throw new Error(tr.errNoLocalQueue(device))
+
+  const share = await shareOf(musicDir)
+  const address = async (h: string): Promise<string> => dns.lookup(h, { family: 4 }).then((r) => r.address, () => h.toLowerCase())
+  const nas = await address(share.server)
+  const known = new Map<string, Promise<string>>()
+  const limit = limiter(12)
+  const found = await Promise.all(all.map((t) => limit(async (): Promise<WiimTrack | null> => {
+    const smb = parseSmb(t.url)
+    if (!smb) return null
+    if (!known.has(smb.host)) known.set(smb.host, address(smb.host))
+    if ((await known.get(smb.host)) !== nas) return null
+    const relative = insideShare(smb.path, share.path)
+    if (relative === null) return null
+    const candidates = [relative]
+    try {
+      candidates.push(decodeURIComponent(relative))
+    } catch {
+      /* « % » faisant partie du nom */
+    }
+    for (const c of new Set(candidates)) {
+      const file = path.join(musicDir, ...c.split('/'))
+      if (AUDIO.test(file) && isInside(musicDir, file) && (await isFile(file))) return { path: file, title: t.title.replace(AUDIO, ''), artist: t.artist, album: t.album }
+    }
+    return null
+  })))
+  const tracks = found.filter((t) => t !== null)
+  if (!tracks.length) throw new Error(tr.errQueueNotNas)
+  const name = first.name.replace(/\.m3u8?$/i, '').replace(/[<>:"/\\|?*]/g, ' ').trim()
+  // WiiM Home nomme « _ » les listes sans titre.
+  return { name: /[\p{L}\p{N}]/u.test(name) ? name : '', tracks, skipped: Math.max(first.total, all.length) - tracks.length }
 }

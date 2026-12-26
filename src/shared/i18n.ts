@@ -27,6 +27,10 @@ const fr = {
   renameTitle: 'Renommer la playlist', deleteTitle: (n: string) => `Supprimer « ${n} » ?`,
   deleteText: 'Le fichier sera effacé du NAS, sans passer par une corbeille. Vos morceaux ne sont pas touchés.',
   listsError: (e: string) => `Playlists : ${e}`,
+  importQueue: 'Récupérer la liste en cours sur le WiiM', importedName: 'File du WiiM',
+  imported: (n: number) => `${n} morceau${n > 1 ? 'x' : ''} récupéré${s(n)} depuis le WiiM`,
+  importedSome: (n: number, k: number) =>
+    `${n} morceau${n > 1 ? 'x' : ''} récupéré${s(n)}, ${k} ignoré${s(k)} : introuvable${s(k)} dans votre dossier de musique.`,
   // Lecteur
   player: 'Lecteur', play: 'Lecture', pause: 'Pause', previous: 'Précédent', next: 'Suivant', position: 'Position', volume: 'Volume',
   mute: 'Couper le son', unmute: 'Rétablir le son', nothingPlaying: 'Rien en lecture', doubleClickTrack: 'Double-cliquez sur un morceau',
@@ -69,6 +73,8 @@ const fr = {
   errWiimModel: 'Cet appareil n’est pas un WiiM compatible.', errCommand: 'Commande inconnue.',
   errNotShare: 'Le dossier de musique n’est pas sur un partage réseau : le WiiM ne peut pas y accéder.',
   errQueue: (code: number) => `Le WiiM a refusé la liste de lecture (code ${code}).`,
+  errNoLocalQueue: (d: string) => `Pas de playlist locale en cours sur ${d}.`,
+  errQueueNotNas: 'La liste en cours sur le WiiM ne contient aucun morceau de votre dossier de musique.',
   errNasAccount: 'Renseignez le compte NAS du WiiM dans les paramètres.',
   errNasAddress: (n: string) => `Adresse du NAS « ${n} » introuvable.`,
   errWiimPlay: 'Le WiiM n’a pas pu lire le morceau. Vérifiez le compte NAS dans les paramètres.'
@@ -97,6 +103,9 @@ const en: typeof fr = {
   renameTitle: 'Rename playlist', deleteTitle: (n) => `Delete “${n}”?`,
   deleteText: 'The file will be deleted from the NAS without going to a recycle bin. Your music files are not affected.',
   listsError: (e) => `Playlists: ${e}`,
+  importQueue: 'Get the current list from the WiiM', importedName: 'WiiM queue',
+  imported: (n) => `${n} track${n === 1 ? '' : 's'} imported from the WiiM`,
+  importedSome: (n, k) => `${n} track${n === 1 ? '' : 's'} imported, ${k} skipped because ${k === 1 ? "it isn't" : "they aren't"} in your music folder.`,
   player: 'Player', play: 'Play', pause: 'Pause', previous: 'Previous', next: 'Next', position: 'Position', volume: 'Volume',
   mute: 'Mute', unmute: 'Unmute', nothingPlaying: 'Nothing playing', doubleClickTrack: 'Double-click a track',
   cannotPlay: (n) => `Can't play ${n}`, cannotPlayHere: "This track can't be played here.",
@@ -135,6 +144,8 @@ const en: typeof fr = {
   errWiimModel: 'This device is not a compatible WiiM.', errCommand: 'Unknown command.',
   errNotShare: "The music folder is not on a network share, so the WiiM can't access it.",
   errQueue: (code) => `The WiiM rejected the playlist (code ${code}).`,
+  errNoLocalQueue: (d) => `No local playlist is currently playing on ${d}.`,
+  errQueueNotNas: "The current list on the WiiM has no tracks from your music folder.",
   errNasAccount: 'Enter the NAS account for the WiiM in the settings.',
   errNasAddress: (n) => `Can't find the address of the NAS “${n}”.`,
   errWiimPlay: "The WiiM couldn't play the track. Check the NAS account in the settings."

@@ -42,10 +42,11 @@ export function SettingsDialog({ initial, language, onLanguage, onSave, onClose 
       setWiimError('')
       if (host.trim()) {
         try {
-          // Un WiiM éteint ne doit pas empêcher de garder un réglage déjà validé.
-          wiim = host.trim() === initial.wiim?.host ? initial.wiim : await window.api.wiimProbe(host.trim())
+          wiim = await window.api.wiimProbe(host.trim())
         } catch (e) {
-          return setWiimError((e as Error).message)
+          // Un WiiM éteint ne doit pas empêcher de garder un réglage déjà validé.
+          if (host.trim() !== initial.wiim?.host) return setWiimError((e as Error).message)
+          wiim = initial.wiim
         }
       }
       if (music.ok && lists.ok) await onSave({ ...s, wiim }, password)

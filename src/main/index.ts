@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage } from 'electron'
-import type { FolderCheck, PlaylistEntry, Settings, TrackMeta, WiimCommand, WiimTrack } from '../shared/types'
+import type { FolderCheck, PlaylistEntry, Settings, TrackMeta, WiimCommand, WiimDevice, WiimTrack } from '../shared/types'
 import { setLanguage, tr, type Language } from '../shared/i18n'
 import { describeError, isInside, normalizeFolder } from './fsutil'
 import * as library from './library'
@@ -74,6 +74,18 @@ function wiimHost(): string {
   return settings.wiim.host
 }
 
+/** Relit le nom du WiiM ; s'il ne répond pas, garde le dernier connu. */
+async function refreshWiim(): Promise<WiimDevice | null> {
+  const before = settings.wiim
+  if (!before) return null
+  const found = await wiim.probe(before.host).catch(() => null)
+  if (found && settings.wiim?.host === found.host && settings.wiim.name !== found.name) {
+    settings = { ...settings, wiim: found }
+    await writeSettings()
+  }
+  return settings.wiim
+}
+
 async function checkFolder(input: string, writable: boolean): Promise<FolderCheck> {
   const p = normalizeFolder(input)
   const fail = (message: string): FolderCheck => ({ ok: false, message, path: p })
@@ -116,6 +128,12 @@ function registerIpc(): void {
   handle('wiim:probe', wiim.probe)
   handle('wiim:status', () => wiim.status(wiimHost()))
   handle('wiim:command', (c: WiimCommand, value?: number) => wiim.command(wiimHost(), c, value))
+  handle('wiim:refresh', refreshWiim)
+  handle('wiim:queue', async () => {
+    const host = wiimHost()
+    const device = await refreshWiim()
+    return wiim.readQueue(host, device?.name ?? 'WiiM', settings.musicDir)
+  })
   handle('wiim:play', (name: string, tracks: WiimTrack[], index: number, position: number) => {
     for (const t of tracks) inMusic(t.path)
     return wiim.play(wiimHost(), settings.musicDir, nasAccount(), name, tracks, index, position)
